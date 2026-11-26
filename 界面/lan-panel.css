@@ -1,0 +1,53 @@
+.lan-panel { display: block; position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; -webkit-text-size-adjust: 100%; }
+.lan-panel main { position: absolute; top: 0; left: 0; transform-origin: top left; -webkit-transform-origin: top left; }
+.lan-panel .cards { overflow: hidden; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-gap: 14px; }
+.lan-panel .page-window { position: relative; flex: 1 1 0px; min-height: 0; margin-top: 12px; overflow: hidden; }
+.lan-panel .page-window .cards { position: absolute; top: 0; right: 0; bottom: 0; left: 0; margin: 0; }
+.lan-panel .mast, .lan-panel .tools { gap: 0; }
+.lan-panel .mast h1, .lan-panel .tools > * + * { margin-left: 15px; }
+.lan-panel .mast #networkIcon { display: flex; align-items: center; width: 20px; height: 20px; margin-left: 10px; }
+.lan-panel #networkIcon svg { display: block; }
+.lan-panel #close {
+    -webkit-appearance: none; position: relative; flex: 0 0 36px; width: 36px; height: 36px;
+    padding: 0; margin-left: 15px; opacity: 1; font-size: 0; color: #cee0d5;
+}
+.lan-panel #close::before, .lan-panel #close::after {
+    content: ""; position: absolute; width: 12px; height: 2px; left: 50%; top: 50%;
+    margin: -1px 0 0 -6px; border-radius: 1px; background: currentColor; transform: rotate(45deg);
+}
+.lan-panel #close::after { transform: rotate(-45deg); }
+.lan-panel .metrics { min-height: 0; }
+.lan-panel .face { top: 0; right: 0; bottom: 0; left: 0; }
+.lan-panel .battery::before { left: calc(50% - 16px); }
+.lan-panel .battery-cell { top: 5px; right: 5px; bottom: 5px; left: 5px; }
+.lan-panel .battery-cell::after { top: 0; right: 0; bottom: 0; left: 0; }
+.lan-panel #batteryFill, .lan-panel #claudeBatteryFill, .lan-panel .future-fill { right: 0; bottom: 0; left: 0; }
+.lan-panel.has-snapshot .claude .metrics,
+.lan-panel.has-snapshot .future-cards .metrics { margin-bottom: 65px; }
+.lan-panel.has-snapshot .future-cards .antigravity::after {
+    content: ""; position: absolute; left: 21px; right: 21px; bottom: 72px; height: 65px; border-top: 1px solid #394343;
+}
+@supports not (inset: 0) {
+    .lan-panel .brand b + b { margin-left: 3px; }
+    .lan-panel .card-head h3 > :first-child { margin-right: 10px; }
+    .lan-panel #accountAlias { margin-left: 10px; }
+    .lan-panel .check-top > * + *, .lan-panel .origin > * + * { margin-left: 9px; }
+    .lan-panel #otherAccount svg { margin-right: 6px; }
+    .lan-panel .battery-metric { grid-gap: 12px; }
+}
+
+@supports not (display: grid) {
+    .lan-panel .cards { display: flex; }
+    .lan-panel .cards[hidden] { display: none; }
+    .lan-panel .card { flex: 1 1 0; min-width: 0; }
+    .lan-panel .card + .card { margin-left: 14px; }
+    .lan-panel .route { display: flex; align-items: center; }
+    .lan-panel .route-info { flex: 1; }
+    .lan-panel .battery-metric, .lan-panel .battery,
+    .lan-panel .snapshot-meter b, .lan-panel .snapshot-meter b::after {
+        display: flex; align-items: center; justify-content: center;
+    }
+    .lan-panel .battery-metric { flex-direction: column; margin-left: 8px; }
+    .lan-panel .battery-metric > b { margin-top: 12px; }
+    .lan-panel .reset-ticket i + i { margin-left: 5px; }
+}

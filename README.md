@@ -1,0 +1,26 @@
+# 余量观测台
+
+Windows 桌面额度看板。首页显示最近切到的两个 Agent，在这两个窗口之间来回切换时，卡片位置保持稳定。鼠标滚轮可翻到第二页。
+
+## 安装
+
+1. 在 Windows 10 或 11 的 x64 电脑上，从仓库的 [Releases](https://github.com/rubiofausto/quota-observatory/releases) 下载 `quota-observatory-win-x64.zip`。
+2. 右键 ZIP，选择「全部解压缩」，再打开解压后的 `余量观测台.exe`。请让 `界面` 文件夹和 DLL 留在程序旁边。
+3. 如果电脑缺少 WebView2 Runtime，安装微软的 **Evergreen Bootstrapper** 后再打开观测台。[微软官方下载](https://developer.microsoft.com/microsoft-edge/webview2/#download)
+
+仓库为私有。只使用程序的人可以接收整个 ZIP，无需 GitHub 账号；能访问仓库的用户也可直接从 Releases 下载。
+
+## 连接 Agent
+
+| Agent | 使用方式 |
+| --- | --- |
+| Codex | 在本机登录 Codex。观测台需要能找到 Codex CLI 的 `codex.exe`，可用 `codex --version` 检查。 |
+| Claude | 登录 Claude 桌面客户端，再打开「设置 → 用量」供观测台读取。能识别的 Claude Code 终端窗口可以参与首页排序。 |
+| Antigravity | 打开并登录本机 Antigravity 客户端。 |
+| Grok Bot | 桌面窗口可以参与首页排序，额度卡片目前显示占位。 |
+
+观测台沿用本机 Agent 的登录状态。网络出口检测会访问 `ip.net.coffee` 和 `claude.ai`。手机和平板可以在同一可信局域网中访问 `http://电脑的局域网IP:8080`，浏览器可看到这台电脑的额度和网络检测结果。
+
+## 从源码打包
+
+克隆仓库后，在仓库目录打开 Windows PowerShell，运行 `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1`。生成的便携包位于 `dist/quota-observatory-win-x64.zip`。

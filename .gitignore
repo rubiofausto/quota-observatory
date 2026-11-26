@@ -1,0 +1,8 @@
+/dist/
+/.vs/
+*.user
+*.exe
+*.zip
+.env
+auth.json
+*.jsonl
