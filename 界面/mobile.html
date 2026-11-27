@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="/app-icon.png">
 <title>余量观测台</title>
 <style>
@@ -76,6 +76,7 @@ h2 { margin: 0; font-size: 20px; color: white; }
       <path class="track" d="M35 144 A78 78 0 1 1 145 144"/>
       <path id="arc" class="charge" d="M35 144 A78 78 0 1 1 145 144" visibility="hidden"/>
       <text x="90" y="100" text-anchor="middle" dominant-baseline="middle"><tspan id="short">—</tspan><tspan class="unit" id="unit"></tspan></text>
+      <text x="90" y="135" text-anchor="middle" class="short-reset" id="shortReset">—</text>
     </svg>
     <div class="side" aria-label="长周期余量和重置倒计时">
       <div class="battery"><div class="cell"><i id="fill"></i></div><b id="weekly">—</b></div>
@@ -148,6 +149,15 @@ function countdown(win) {
     var days = Math.floor(hours / 24);
     return (days ? days+'天' : '') + (hours ? hours%24+'小时' : Math.ceil(seconds/60)+'分钟');
 }
+function shortCountdown(win) {
+    if (!win || !win.resetsAt)
+        return win && win.windowDurationMins === 300 && win.usedPercent === 0 ? '5 小时' : '—';
+    var seconds = win.resetsAt - Date.now() / 1000;
+    if (seconds <= 0) return '待更新';
+    if (seconds < 60) return '不到 1 分钟';
+    var minutes = Math.ceil(seconds / 60), hours = Math.floor(minutes / 60);
+    return hours ? hours + ' 小时 ' + (minutes % 60) + ' 分钟' : minutes + ' 分钟';
+}
 function showMeters(data, prefix) {
     function part(id) { return el(prefix ? prefix+id.charAt(0).toUpperCase()+id.slice(1) : id); }
     var arc = part('arc'), arcLength = arc.getTotalLength();
@@ -162,9 +172,10 @@ function showMeters(data, prefix) {
 }
 function show(data) {
     showMeters(data,'');
+    el('shortReset').textContent = shortCountdown(data.primary);
     var c = data.claude || {};
     showMeters(c,'claude');
-    el('claudeShortReset').textContent = c.primary && !c.primary.resetsAt && c.primary.usedPercent === 0 ? '5 小时' : countdown(c.primary);
+    el('claudeShortReset').textContent = shortCountdown(c.primary);
     var ag = data.antigravity || {};
     var primary = ag.weeklyOnly && remaining(ag.secondary) !== null ? {usedPercent:0} : ag.primary;
     showMeters({primary:primary,secondary:ag.secondary},'antigravity');
