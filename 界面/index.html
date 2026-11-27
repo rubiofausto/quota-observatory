@@ -1,8 +1,28 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>余量观测台</title><link rel="stylesheet" href="panel.css"><script defer src="desktop-exit.js"></script><script defer src="panel.js"></script></head><body>
+<!doctype html><html lang="zh-CN" data-theme="classic"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>余量观测台</title>
+<script>try {if(localStorage.getItem('quota.theme')==='light')document.documentElement.setAttribute('data-theme','light');} catch(e) {}</script>
+<link rel="stylesheet" href="panel.css"><script defer src="desktop-exit.js"></script><script defer src="panel.js"></script></head><body>
 <main>
 <header><div class="mast"><i class="brand" aria-hidden="true"><b></b><b></b><b></b></i><h1>余量观测台</h1>
 <span id="networkIcon" role="img"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 8a16 16 0 0 1 20 0M5.5 12a10.5 10.5 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="20" r="1" fill="currentColor" stroke="none"/><path class="disconnect" d="M3 3l18 18"/></svg></span>
-</div><div class="tools"><span id="date"></span><time id="clock"></time><button id="close" title="关闭看板" aria-label="关闭看板">×</button></div></header>
+</div><div class="tools">
+<div class="theme-picker">
+    <button type="button" id="themeToggle" title="切换主题" aria-label="切换主题" aria-expanded="false" aria-controls="themeMenu">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a9 9 0 0 0 0 18h1.2a1.6 1.6 0 0 0 1.2-2.7 1.5 1.5 0 0 1 1.1-2.5H18a3 3 0 0 0 3-3A9 9 0 0 0 12 3Z"/>
+            <circle cx="7.8" cy="10.7" r=".65"/><circle cx="11.5" cy="7.6" r=".65"/><circle cx="16" cy="9" r=".65"/>
+        </svg>
+    </button>
+    <div id="themeMenu" class="theme-menu" role="group" aria-labelledby="themeTitle" hidden>
+        <h2 id="themeTitle">主题</h2>
+        <button type="button" class="theme-option" data-theme-option="classic" aria-pressed="true">
+            <span class="theme-swatches theme-swatches-classic" aria-hidden="true"><i></i><i></i><i></i></span><span>经典黑</span><span class="theme-check" aria-hidden="true">✓</span>
+        </button>
+        <button type="button" class="theme-option" data-theme-option="light" aria-pressed="false">
+            <span class="theme-swatches theme-swatches-light" aria-hidden="true"><i></i><i></i><i></i></span><span>浅色</span><span class="theme-check" aria-hidden="true">✓</span>
+        </button>
+    </div>
+</div>
+<span id="date"></span><time id="clock"></time><button id="close" title="关闭看板" aria-label="关闭看板">×</button></div></header>
 <section class="cards" aria-label="账号额度">
 <article class="card codex"><div class="card-head"><h3><span class="terminal" aria-hidden="true">›_</span>Codex <small id="accountAlias"></small></h3><span class="reset-ticket" id="resetCards" role="img"></span><span class="chip" id="status">连接中</span></div>
 <div class="metrics"><div class="dial" id="shortDial" role="group" title="当前周期剩余"><canvas></canvas><div class="face"><div class="amount"><strong id="left">—</strong><small id="unit"></small></div></div></div>

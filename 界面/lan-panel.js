@@ -50,7 +50,7 @@
         }, 290);
     }
     document.addEventListener('touchstart', function(e) {
-        if (e.touches.length !== 1) { finish(false); return; }
+        if (e.touches.length !== 1 || !el('themeMenu').hidden) { finish(false); return; }
         if (!settling) start = {x:e.touches[0].clientX, y:e.touches[0].clientY, horizontal:null};
     }, false);
     document.addEventListener('touchmove', function(e) {
@@ -70,7 +70,7 @@
     }, false);
     document.addEventListener('touchcancel', function() { finish(false); }, false);
     window.addEventListener('wheel', function(e) {
-        if (!e.deltaY || settling || start) return;
+        if (!e.deltaY || settling || start || !el('themeMenu').hidden) return;
         e.preventDefault();
         drag(e.deltaY > 0 ? -1 : 1);
         finish(true);
