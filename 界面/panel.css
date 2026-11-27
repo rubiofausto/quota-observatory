@@ -129,7 +129,12 @@ main:has(#otherAccount:not([hidden])) .antigravity::after { content:""; position
 
 .theme-picker { position: relative; z-index: 2; flex: none; }
 #themeToggle {
-    -webkit-appearance: none; display: flex; align-items: center; justify-content: center; padding: 0;
+    -webkit-appearance: none; display: block; position: relative; padding: 0; overflow: visible;
+}
+#themeToggle svg {
+    display: block; position: absolute; top: 50%; left: 50%;
+    -webkit-transform: translate(-50%, -50%); transform: translate(-50%, -50%);
+    pointer-events: none;
 }
 #themeToggle[aria-expanded="true"] { color: #95e8d7; background: #1b302e; border-color: #426661; }
 .theme-menu {
@@ -164,7 +169,6 @@ main:has(#otherAccount:not([hidden])) .antigravity::after { content:""; position
 .theme-swatches-light i:nth-child(1) { background: #edf1f3; }
 .theme-swatches-light i:nth-child(2) { background: #b4dce7; }
 .theme-swatches-light i:nth-child(3) { background: #cf866e; }
-.lan-panel #themeToggle { width: 60px; height: 48px; }
 .lan-panel .theme-option { height: 60px; }
 
 :root[data-theme="light"] {

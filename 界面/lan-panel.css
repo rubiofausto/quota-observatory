@@ -7,6 +7,10 @@
 .lan-panel .mast h1, .lan-panel .tools > * + * { margin-left: 15px; }
 .lan-panel .mast #networkIcon { display: flex; align-items: center; width: 20px; height: 20px; margin-left: 10px; }
 .lan-panel #networkIcon svg { display: block; }
+/* Extend the tap area without changing the size or position of the visible button. */
+.lan-panel #themeToggle::after {
+    content: ""; position: absolute; top: -13px; right: -13px; bottom: -13px; left: -13px;
+}
 .lan-panel #close {
     -webkit-appearance: none; position: relative; flex: 0 0 36px; width: 36px; height: 36px;
     padding: 0; margin-left: 15px; opacity: 1; font-size: 0; color: #cee0d5;
