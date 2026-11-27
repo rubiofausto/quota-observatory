@@ -80,8 +80,14 @@ sealed class PanelWindow : Form
     int accountRevision;
     readonly System.Windows.Forms.Timer networkTimer = new System.Windows.Forms.Timer();
     readonly System.Windows.Forms.Timer claudeTimer = new System.Windows.Forms.Timer();
+    readonly System.Windows.Forms.Timer claudeDelay = new System.Windows.Forms.Timer();
+    readonly ClaudeDesktopQuota claudeReader = new ClaudeDesktopQuota();
+    FileSystemWatcher claudeProfile,claudeCache,claudeSessions;
     Dictionary<string,object> claudeQuota;
-    bool readingClaude;
+    string claudeAccount,claudeJson;
+    DateTime claudeLastRead,claudeLastCheck;
+    int claudeRevision;
+    bool readingClaude,claudePending,checkingClaudeCache;
     readonly System.Windows.Forms.Timer antigravityTimer = new System.Windows.Forms.Timer();
     readonly System.Windows.Forms.Timer antigravityDelay=new System.Windows.Forms.Timer();
     FileSystemWatcher antigravitySessions,antigravityHub;
@@ -112,15 +118,16 @@ sealed class PanelWindow : Form
         BackColor=Color.FromArgb(12,16,21); browser.DefaultBackgroundColor=BackColor;
         browser.Dock=DockStyle.Fill; Controls.Add(browser);
         timer.Interval=5*60*1000; timer.Tick+=async (s,e)=>await UpdateQuota();
-        agentTimer.Interval=1000; agentTimer.Tick+=(s,e)=>ReadAgentActivity();
+        agentTimer.Interval=1000; agentTimer.Tick+=async (s,e)=>{ReadAgentActivity();await CheckClaudeCache();};
         sessionDelay.Interval=100;
         sessionDelay.Tick+=async (s,e)=>{sessionDelay.Stop();await ReadSessions();};
         accountDelay.Interval=250;
         accountDelay.Tick+=async (s,e)=>{accountDelay.Stop();await UpdateQuota();};
         networkTimer.Interval=10*60*1000;
         networkTimer.Tick+=async (s,e)=>await CheckNetwork();
-        claudeTimer.Interval=5000;
+        claudeTimer.Interval=5*60*1000;
         claudeTimer.Tick+=async (s,e)=>await ReadClaudeQuota();
+        claudeDelay.Tick+=async (s,e)=>{claudeDelay.Stop();await ReadClaudeQuota();};
         antigravityDelay.Interval=100;
         antigravityDelay.Tick+=async (s,e)=>{antigravityDelay.Stop();await ReadAntigravityQuota();};
         antigravityTimer.Interval=5*60*1000;
@@ -163,8 +170,8 @@ sealed class PanelWindow : Form
                 core.Navigate("https://quota-panel.local/index.html");
             } catch(Exception e2) {MessageBox.Show("看板启动失败："+e2.Message,Text);Close();}
         };
-        FormClosed+=(s,e)=>{if(accountWatcher!=null)accountWatcher.Dispose();if(sessionWatcher!=null)sessionWatcher.Dispose();sessionDelay.Dispose();accountDelay.Dispose();timer.Dispose();networkTimer.Dispose();claudeTimer.Dispose();antigravityTimer.Dispose();antigravityDelay.Dispose();if(antigravitySessions!=null)antigravitySessions.Dispose();if(antigravityHub!=null)antigravityHub.Dispose();if(preview!=null)preview.Dispose();};
-        FormClosed+=(s,e)=>agentTimer.Dispose();
+        FormClosed+=(s,e)=>{if(accountWatcher!=null)accountWatcher.Dispose();if(sessionWatcher!=null)sessionWatcher.Dispose();sessionDelay.Dispose();accountDelay.Dispose();timer.Dispose();networkTimer.Dispose();claudeTimer.Dispose();claudeDelay.Dispose();if(claudeProfile!=null)claudeProfile.Dispose();if(claudeCache!=null)claudeCache.Dispose();antigravityTimer.Dispose();antigravityDelay.Dispose();if(antigravitySessions!=null)antigravitySessions.Dispose();if(antigravityHub!=null)antigravityHub.Dispose();if(preview!=null)preview.Dispose();};
+        FormClosed+=(s,e)=>{agentTimer.Dispose();if(claudeSessions!=null)claudeSessions.Dispose();};
     }
     void ReadAgentActivity() {
         var window=GetForegroundWindow();
@@ -199,19 +206,86 @@ sealed class PanelWindow : Form
         if(agent==null || agent==lastAgent)return;
         lastAgent=agent;
         browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new {type="agentActivity",agent}));
+        if(agent=="claude" && claudeQuota!=null && !Equals(claudeQuota["state"],"ready"))QueueClaude(false);
+    }
+    FileSystemWatcher WatchClaude(string folder,string pattern,bool profile,bool recursive=false) {
+        if(!Directory.Exists(folder))return null;
+        FileSystemWatcher watcher=null;
+        try {
+            watcher=new FileSystemWatcher(folder,pattern);
+            watcher.IncludeSubdirectories=recursive;
+            watcher.SynchronizingObject=this;
+            watcher.NotifyFilter=NotifyFilters.FileName|NotifyFilters.LastWrite|NotifyFilters.Size;
+            FileSystemEventHandler change=(s,e)=>QueueClaude(profile);
+            watcher.Changed+=change;watcher.Created+=change;watcher.Deleted+=change;
+            watcher.Renamed+=(s,e)=>QueueClaude(profile);
+            watcher.Error+=(s,e)=>QueueClaude(profile);
+            watcher.EnableRaisingEvents=true;
+            return watcher;
+        } catch(IOException) {} catch(UnauthorizedAccessException) {} catch(ArgumentException) {}
+        if(watcher!=null)watcher.Dispose();
+        return null;
+    }
+    void QueueClaude(bool profile) {
+        if(IsDisposed || Disposing)return;
+        if(profile) {
+            var account=claudeReader.Account();
+            if(account!=claudeAccount) {
+                claudeAccount=account;
+                claudeRevision++;
+                PublishClaude(ClaudeDesktopQuota.State("syncing"));
+            }
+        }
+        claudePending=true;
+        if(claudeDelay.Enabled && !profile)return;
+        claudeDelay.Stop();
+        claudeDelay.Interval=profile?250:(int)Math.Max(100,2000-(DateTime.UtcNow-claudeLastRead).TotalMilliseconds);
+        claudeDelay.Start();
+    }
+    void PublishClaude(Dictionary<string,object> data) {
+        var json=new JavaScriptSerializer().Serialize(data);
+        if(claudeJson==json)return;
+        claudeQuota=data;claudeJson=json;
+        browser.CoreWebView2.PostWebMessageAsJson(json);
+        UpdateMobileData();
+    }
+    async Task CheckClaudeCache() {
+        if(IsDisposed || Disposing || readingClaude || checkingClaudeCache || claudeDelay.Enabled ||
+            claudeQuota==null || (DateTime.UtcNow-claudeLastCheck).TotalSeconds<2)return;
+        var state=claudeQuota["state"];
+        if(!claudeQuota.ContainsKey("at") && !Equals(state,"openUsage"))return;
+        if(Equals(state,"openUsage") && (DateTime.UtcNow-claudeLastRead).TotalSeconds<5)return;
+        checkingClaudeCache=true;
+        claudeLastCheck=DateTime.UtcNow;
+        try {
+            if(await Task.Run(()=>claudeReader.CacheChanged()))QueueClaude(false);
+        } finally {checkingClaudeCache=false;}
     }
     async Task ReadClaudeQuota() {
-        if(readingClaude || IsDisposed)return;
-        readingClaude=true;
+        if(IsDisposed || Disposing)return;
+        if(readingClaude){claudePending=true;return;}
+        readingClaude=true;claudePending=false;
+        claudeLastRead=DateTime.UtcNow;
         try {
-            var reading=await Task.Run(()=>ClaudeDesktopQuota.Read());
-            if(IsDisposed || Disposing)return;
-            if(reading.ContainsKey("at") || claudeQuota==null || !claudeQuota.ContainsKey("at"))
-                claudeQuota=reading;
-            else claudeQuota["state"]="snapshot";
-            browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(claudeQuota));
-            UpdateMobileData();
-        } finally {readingClaude=false;}
+            if(claudeProfile==null) {
+                claudeAccount=claudeReader.Account();
+                claudeProfile=WatchClaude(ClaudeDesktopQuota.Folder(),"config.json",true);
+            }
+            if(claudeCache==null)claudeCache=WatchClaude(ClaudeDesktopQuota.CacheFolder(),"data_*",false);
+            if(claudeSessions==null)claudeSessions=WatchClaude(Path.Combine(ClaudeDesktopQuota.Folder(),"claude-code-sessions"),"local_*.json",false,true);
+            int revision=claudeRevision;
+            var data=await Task.Run(()=>claudeReader.Read(revision));
+            if(IsDisposed || Disposing || revision!=claudeRevision)return;
+            object previousAt,nextAt;
+            if(claudeQuota!=null && claudeQuota.TryGetValue("at",out previousAt) && data.TryGetValue("at",out nextAt) &&
+                String.CompareOrdinal((string)nextAt,(string)previousAt)<0)return;
+            if(claudeQuota!=null && WeeklyQuotaIncreased(claudeQuota,data))QueueClaude(false);
+            PublishClaude(data);
+            claudeTimer.Stop();claudeTimer.Start();
+        } finally {
+            readingClaude=false;
+            if(claudePending && !claudeDelay.Enabled)QueueClaude(false);
+        }
     }
     FileSystemWatcher WatchAntigravity(string folder,string pattern,bool hub) {
         var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".gemini","antigravity",folder);

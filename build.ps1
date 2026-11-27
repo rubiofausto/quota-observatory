@@ -23,8 +23,9 @@ $archive = [System.IO.Compression.ZipFile]::Open($temporaryZip, [System.IO.Compr
 try {
     $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $exe, '余量观测台.exe')
     $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $PSScriptRoot '源码\WebView2-LICENSE.txt'), 'WebView2-LICENSE.txt')
+    $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $PSScriptRoot '源码\Zstandard-LICENSE.txt'), 'Zstandard-LICENSE.txt')
     $files = @(
-        'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll', 'README.md',
+        'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll', 'libzstd.dll', 'README.md',
         '界面/app-icon.png', '界面/desktop-exit.js', '界面/index.html', '界面/lan-panel.css', '界面/lan-panel.js',
         '界面/mobile.html', '界面/net-read.js', '界面/panel.css', '界面/panel.js'
     )

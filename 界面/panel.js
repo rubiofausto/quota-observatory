@@ -2,7 +2,7 @@ function el(id){return document.getElementById(id);}
 var webview=window.chrome && window.chrome.webview;
 var lanPanel=document.body.classList.contains('lan-panel');
 function localTime(date){return ('0'+date.getHours()).slice(-2)+':'+('0'+date.getMinutes()).slice(-2);}
-function resetTime(win){if(!win || !win.resetsAt)return '—';var d=new Date(win.resetsAt*1000);return (d.toDateString()===new Date().toDateString()?'今天':(d.getMonth()+1)+'/'+d.getDate())+' '+localTime(d)}
+function resetTime(win, roundMinute){if(!win || !win.resetsAt)return '—';var seconds=roundMinute?Math.round(win.resetsAt/60)*60:win.resetsAt;var d=new Date(seconds*1000);return (d.toDateString()===new Date().toDateString()?'今天':(d.getMonth()+1)+'/'+d.getDate())+' '+localTime(d)}
 var latest, latestClaude, latestAntigravity;
 function longCountdown(win, now) {
     if (!win || !finiteNumber(win.resetsAt) || win.resetsAt <= 0) return '—';
@@ -13,11 +13,11 @@ function longCountdown(win, now) {
     var time = hours ? (hours % 24)+'小时' : Math.ceil(seconds / 60)+'分钟';
     return (days ? days+'天' : '')+time;
 }
-function shortCountdown(window, now) {
+function shortCountdown(window, now, preferReset) {
     var reset = window && window.resetsAt;
     var seconds = reset - now / 1000;
     var label = '—';
-    if (window && window.windowDurationMins === 300 && window.usedPercent === 0) label = '5 小时';
+    if (window && window.windowDurationMins === 300 && window.usedPercent === 0 && (!preferReset || !reset)) label = '5 小时';
     else if (finiteNumber(reset) && reset > 0) {
         if (seconds <= 0) label = '等待额度更新';
         else if (seconds < 60) label = '不到 1 分钟';
@@ -34,7 +34,7 @@ function cardPart(prefix, name) {
 }
 function cardCountdown(prefix, data, now) {
     var later=cardPart(prefix,'later'), soon=cardPart(prefix,'soon');
-    var longLabel=longCountdown(data && data.secondary,now), shortLabel=shortCountdown(data && data.primary,now);
+    var longLabel=longCountdown(data && data.secondary,now), shortLabel=shortCountdown(data && data.primary,now,prefix==='claude');
     if (later.textContent !== longLabel) later.textContent=longLabel;
     if (soon.textContent !== shortLabel) soon.textContent=shortLabel;
 }
@@ -46,7 +46,7 @@ function updateCountdown(now) {
         updateSnapshot(snapshot, now);
     }
 }
-function clock(){updateCountdown(Date.now());if(latestClaude)renderClaude(latestClaude);var d=new Date();el('clock').textContent=localTime(d);el('date').textContent=(d.getMonth()+1)+' 月 '+d.getDate()+' 日';}
+function clock(){updateCountdown(Date.now());if(latestClaude)updateClaude();var d=new Date();el('clock').textContent=localTime(d);el('date').textContent=(d.getMonth()+1)+' 月 '+d.getDate()+' 日';}
 function scale(){document.documentElement.style.setProperty('--scale',Math.min(innerWidth/1024,innerHeight/768));}
 if (!lanPanel) {scale();addEventListener('resize',scale);}
 clock();setInterval(clock,1000);
@@ -214,10 +214,13 @@ function updateSnapshot(snapshot, now) {
     countdown.parentElement.classList.toggle('done', resetReached);
     if (countdown.textContent !== label) countdown.textContent = label;
 }
-function showResetCards(value) {
-    var holder = el('resetCards');
+function showResetCards(value, holder, expiries) {
+    holder = holder || el('resetCards');
     var known = typeof value === 'number' && isFinite(value) && Math.floor(value) === value && value >= 0;
-    holder.title = known ? '可用重置卡：'+value+' 张' : '重置卡数量未返回';
+    var title = known ? '可用重置卡：'+value+' 张' : '重置卡数量未返回';
+    if (expiries && expiries.length) title += '\n到期 '+expiries.map(function(at){return new Date(at*1000).toLocaleString('zh-CN');}).join('、');
+    if (holder.title === title) return;
+    holder.title = title;
     holder.setAttribute('aria-label',holder.title);
     holder.textContent = '';
     if (known) for (var i=0; i<value; i++) holder.appendChild(document.createElement('i'));
@@ -231,9 +234,9 @@ function renderQuotaCard(data, prefix, gauge, color) {
     cardPart(prefix,'unit').textContent=short===null?'':'%';
     cardPart(prefix,'weekly').textContent=weekly===null?'—':weekly+'%';
     cardPart(prefix,'batteryFill').style.height=(weekly || 0)+'%';
-    cardPart(prefix,'later').title='长周期重置时间：'+resetTime(data.secondary);
+    cardPart(prefix,'later').title='长周期重置时间：'+resetTime(data.secondary,prefix==='claude');
     var plan=data.planType?data.planType.toUpperCase()+' · ':'';
-    var states={offline:'电脑离线',syncing:'同步中',signedOut:'未连接',waiting:'未连接',error:'读取失败',snapshot:plan+'待更新'};
+    var states={offline:'电脑离线',syncing:'同步中',signedOut:'未连接',waiting:'未连接',error:'读取失败',openUsage:'请打开用量页',snapshot:plan+'待更新'};
     cardPart(prefix,'status').textContent=states[data.state] || (data.ok || data.state==='ready'?plan+'已连接':'待更新');
     cardCountdown(prefix,data,Date.now());
     draw(gauge,color,short);
@@ -249,27 +252,21 @@ function render(data) {
 }
 function renderClaude(data) {
     latestClaude = data;
-    var now = Date.now();
-    var status = el('claudeStatus');
-    var time = data.at ? localTime(new Date(data.at)) : '';
-    status.textContent = data.state === 'offline' ? '电脑离线' : data.state === 'ready' ? '已同步 · '+time :
-        data.state === 'snapshot' ? '上次读取 · '+time : data.state === 'openUsage' ? '请打开用量页' : '等待客户端';
-    status.title = data.at ? '读取于 '+new Date(data.at).toLocaleString('zh-CN') : 'Claude 桌面客户端 → 设置 → 用量';
-    var short = remaining(data.primary), weekly = remaining(data.secondary);
-    var value = short === null ? '—' : String(Math.round(short));
-    if (el('claudeLeft').textContent !== value) {
-        el('claudeLeft').textContent = value;
-        el('claudeUnit').textContent = short === null ? '' : '%';
-        draw(gauges[1],'#ffbc94',short);
-    }
-    el('claudeWeekly').textContent = weekly === null ? '—' : Math.round(weekly)+'%';
-    el('claudeBatteryFill').style.height = (weekly === null ? 0 : weekly)+'%';
-    var raw = data.primary && !data.primary.resetsAt && data.primary.resetLabel;
-    el('claudeSoon').classList.toggle('raw-reset',!!raw);
-    el('claudeSoon').textContent = raw || shortCountdown(data.primary, now);
-    var secondary = data.secondary || {};
-    el('claudeLater').textContent = secondary.resetsAt ? longCountdown(secondary, now) : secondary.resetLabel || '—';
-    el('claudeLater').title = secondary.resetLabel || '每周重置时间';
+    renderQuotaCard(data,'claude',gauges[1],'#ffbc94');
+    el('claudeStatus').title = data.at ? 'Claude 更新于 '+new Date(data.at).toLocaleString('zh-CN') : 'Claude 桌面客户端 → 设置 → 使用情况';
+    el('claudeSoon').title = '5 小时重置时间：'+resetTime(data.primary,true);
+    updateClaude();
+}
+function updateClaude() {
+    var data=latestClaude, now=Date.now();
+    var short=remaining(data.primary), weekly=remaining(data.secondary);
+    if ((short===null && el('claudeLeft').textContent!=='—') || (weekly===null && el('claudeWeekly').textContent!=='—'))
+        renderQuotaCard(data,'claude',gauges[1],'#ffbc94');
+    else cardCountdown('claude',data,now);
+    if (data.state==='ready' && now-new Date(data.at).getTime()>300000)
+        el('claudeStatus').textContent=(data.planType?data.planType.toUpperCase()+' · ':'')+'待更新';
+    var expiries=data.resetCardExpiries && data.resetCardExpiries.filter(function(at){return at*1000>now;});
+    showResetCards(expiries?expiries.length:data.resetCardCount,el('claudeResetCards'),expiries);
 }
 function renderAntigravity(data) {
     latestAntigravity=data;

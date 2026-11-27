@@ -8,19 +8,23 @@ Windows 桌面额度看板。首页显示最近切到的两个 Agent，在这两
 2. 右键 ZIP，选择「全部解压缩」，再打开解压后的 `余量观测台.exe`。请让 `界面` 文件夹和 DLL 留在程序旁边。
 3. 如果电脑缺少 WebView2 Runtime，安装微软的 **Evergreen Bootstrapper** 后再打开观测台。[微软官方下载](https://developer.microsoft.com/microsoft-edge/webview2/#download)
 
-仓库为私有。只使用程序的人可以接收整个 ZIP，无需 GitHub 账号；能访问仓库的用户也可直接从 Releases 下载。
+仓库为私有。只使用程序的人可以接收整个 ZIP，无需 GitHub 账号。能访问仓库的用户也可直接从 Releases 下载。运行便携包无需安装 Git 或编译工具。
 
 ## 连接 Agent
 
 | Agent | 使用方式 |
 | --- | --- |
 | Codex | 在本机登录 Codex。观测台需要能找到 Codex CLI 的 `codex.exe`，可用 `codex --version` 检查。 |
-| Claude | 登录 Claude 桌面客户端，再打开「设置 → 用量」供观测台读取。能识别的 Claude Code 终端窗口可以参与首页排序。 |
+| Claude | 登录 Claude 桌面客户端。观测台在后台读取桌面端的本地用量缓存。首次同步时，可以在 Claude 里打开「设置 → 用量」。读到当前账号的套餐后，观测台会按账号和工作区保存，直到读到新的套餐信息。能识别的 Claude Code 终端窗口可以参与首页排序。 |
 | Antigravity | 打开并登录本机 Antigravity 客户端。 |
 | Grok Bot | 桌面窗口可以参与首页排序，额度卡片目前显示占位。 |
 
 观测台沿用本机 Agent 的登录状态。网络出口检测会访问 `ip.net.coffee` 和 `claude.ai`。手机和平板可以在同一可信局域网中访问 `http://电脑的局域网IP:8080`，浏览器可看到这台电脑的额度和网络检测结果。
 
+首次同步时，Claude 的用量缓存可能先返回额度，稍后才返回套餐。同时缓存了多个工作区且无法确认当前工作区时，观测台暂不显示 Claude 数据。
+
 ## 从源码打包
 
 克隆仓库后，在仓库目录打开 Windows PowerShell，运行 `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1`。生成的便携包位于 `dist/quota-observatory-win-x64.zip`。
+
+便携包内的 `libzstd.dll` 来自 [Zstandard v1.6.0 的 Windows x64 发布包](https://github.com/meta/zstd/releases/tag/v1.6.0)，并随包附上 BSD 许可证。

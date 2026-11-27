@@ -33,7 +33,8 @@ h2 { margin: 0; font-size: 20px; color: white; }
 .logo { color: #7eeaff; border: 1.5px solid; border-radius: 4px; padding: 0 3px; margin-right: 6px; font: bold 15px monospace; }
 .star { color: #ffbc94; margin-right: 5px; font-size: 25px; line-height: 1; }
 #alias { margin-left: 5px; color: #7eeaff; font-size: 13px; }
-#tickets i { display: inline-block; width: 7px; height: 12px; margin-left: 4px; border-radius: 2px; background: #7eeaff; transform: rotate(14deg); }
+#tickets i, #claudeTickets i { display: inline-block; width: 7px; height: 12px; margin-left: 4px; border-radius: 2px; background: #7eeaff; transform: rotate(14deg); }
+#claudeTickets i { background: #ffbc94; }
 .badge { color: inherit; border: 1px solid #35515b; padding: 3px 6px; border-radius: 12px; font-size: 11px; white-space: nowrap; }
 .claude .badge { border-color: #584539; }
 .metrics { flex: 1; min-height: 0; justify-content: space-between; }
@@ -44,6 +45,7 @@ h2 { margin: 0; font-size: 20px; color: white; }
 .charge { stroke: currentColor; stroke-width: 8; }
 .dial text { fill: currentColor; font-size: 59px; font-weight: 600; letter-spacing: -2px; }
 .dial .unit { font-size: 22px; letter-spacing: 0; }
+.dial .short-reset { font-size: 17px; letter-spacing: 0; }
 .side { width: 32%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .battery { position: relative; display: flex; align-items: center; justify-content: center; width: 70%; max-width: 83px; height: 56%; max-height: 145px; min-height: 52px; background: #14241c; border: 2px solid #81a894; border-radius: 11px; }
 .battery:before { content: ""; position: absolute; bottom: 100%; width: 30%; height: 5px; background: #88af9b; border-radius: 3px 3px 0 0; }
@@ -82,13 +84,14 @@ h2 { margin: 0; font-size: 20px; color: white; }
   </div>
 </section>
 <section class="card claude">
-  <header><h2><span class="star" aria-hidden="true">✳</span>Claude</h2><span class="badge" id="claudeStatus">等待客户端</span></header>
+  <header><h2><span class="star" aria-hidden="true">✳</span>Claude <span id="claudeTickets"></span></h2><span class="badge" id="claudeStatus">等待客户端</span></header>
   <div class="metrics">
     <svg class="dial" viewBox="0 0 180 172" role="img" aria-label="Claude 短周期余量">
       <path class="ticks" d="M27 153 A88 88 0 1 1 153 153"/>
       <path class="track" d="M35 144 A78 78 0 1 1 145 144"/>
       <path id="claudeArc" class="charge" d="M35 144 A78 78 0 1 1 145 144" visibility="hidden"/>
       <text x="90" y="100" text-anchor="middle" dominant-baseline="middle"><tspan id="claudeShort">—</tspan><tspan class="unit" id="claudeUnit"></tspan></text>
+      <text x="90" y="135" text-anchor="middle" class="short-reset" id="claudeShortReset">—</text>
     </svg>
     <div class="side" aria-label="长周期余量和重置倒计时">
       <div class="battery"><div class="cell"><i id="claudeFill"></i></div><b id="claudeWeekly">—</b></div>
@@ -161,23 +164,30 @@ function show(data) {
     showMeters(data,'');
     var c = data.claude || {};
     showMeters(c,'claude');
+    el('claudeShortReset').textContent = c.primary && !c.primary.resetsAt && c.primary.usedPercent === 0 ? '5 小时' : countdown(c.primary);
     var ag = data.antigravity || {};
     var primary = ag.weeklyOnly && remaining(ag.secondary) !== null ? {usedPercent:0} : ag.primary;
     showMeters({primary:primary,secondary:ag.secondary},'antigravity');
     var plan = ag.planType ? ag.planType+' · ' : '';
     el('antigravityStatus').textContent = data.state === 'offline' ? '电脑离线' : ag.state === 'ready' ? plan+'已连接' :
         ag.state === 'snapshot' ? plan+'待更新' : '未连接';
-    var time = c.at ? new Date(c.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false}) : '';
-    el('claudeStatus').textContent = data.state === 'offline' ? '电脑离线' : c.state === 'ready' ? '已同步 · '+time :
-        c.state === 'snapshot' ? '上次读取 · '+time : c.state === 'openUsage' ? '请打开用量页' : '等待客户端';
+    var claudePlan = c.planType ? c.planType+' · ' : '';
+    var claudeStates = {syncing:'同步中',signedOut:'未连接',waiting:'未连接',openUsage:'请打开用量页',error:'读取失败'};
+    el('claudeStatus').textContent = data.state === 'offline' ? '电脑离线' : claudeStates[c.state] ||
+        (c.at ? claudePlan+(c.state === 'ready' && Date.now()-new Date(c.at).getTime()<=300000 ? '已连接' : '待更新') : '等待客户端');
     el('alias').textContent = data.displayName || '';
-    var tickets = el('tickets');
-    if (tickets.childElementCount !== (data.resetCardCount || 0)) {
-        tickets.textContent = '';
-        for (var i=0; i<data.resetCardCount; i++) tickets.appendChild(document.createElement('i'));
-    }
+    showTickets('tickets',data.resetCardCount);
+    var expires = c.resetCardExpiries && c.resetCardExpiries.filter(function(at){return at*1000>Date.now();});
+    showTickets('claudeTickets',expires ? expires.length : c.resetCardCount);
     var status = {syncing:'同步中',signedOut:'未登录',error:'读取失败',offline:'电脑离线'};
     el('status').textContent = status[data.state] || (data.at ? (data.planType ? data.planType.toUpperCase()+' · ' : '')+'已连接' : '等待数据');
+}
+function showTickets(id,count) {
+    var tickets = el(id);
+    tickets.title = typeof count === 'number' ? '可用重置卡：'+count+' 张' : '重置卡数量未返回';
+    if (tickets.childElementCount === (count || 0)) return;
+    tickets.textContent = '';
+    for (var i=0; i<count; i++) tickets.appendChild(document.createElement('i'));
 }
 function update() {
     var xhr = new XMLHttpRequest();
