@@ -4,6 +4,7 @@ using System.IO;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -16,6 +17,7 @@ sealed class LanPreview : IDisposable
     readonly string host;
     readonly byte[] tabletPage;
     readonly byte[] mobilePage;
+    readonly string mobileRevision;
     readonly byte[] appIcon;
     readonly byte[] panelCss, panelScript, lanCss, lanScript;
     public volatile byte[] MobileData;
@@ -25,7 +27,13 @@ sealed class LanPreview : IDisposable
         mask=local.IPv4Mask.GetAddressBytes();
         host=local.Address+":"+Port;
         var ui=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"界面");
-        mobilePage=File.ReadAllBytes(Path.Combine(ui,"mobile.html"));
+        var mobileHtml=File.ReadAllText(Path.Combine(ui,"mobile.html"),Encoding.UTF8);
+        using(var sha=SHA256.Create()) {
+            var digest=sha.ComputeHash(Encoding.UTF8.GetBytes(mobileHtml));
+            mobileRevision=BitConverter.ToString(digest,0,8).Replace("-","").ToLowerInvariant();
+        }
+        mobilePage=Encoding.UTF8.GetBytes(mobileHtml.Replace("data-mobile-revision=\"\"",
+            "data-mobile-revision=\""+mobileRevision+"\""));
         var html=File.ReadAllText(Path.Combine(ui,"index.html"),Encoding.UTF8);
         tabletPage=Encoding.UTF8.GetBytes(html.Replace("<script defer src=\"desktop-exit.js\"></script>","").Replace("</head>",
             "<meta name=\"apple-mobile-web-app-capable\" content=\"yes\">"+
@@ -119,15 +127,16 @@ sealed class LanPreview : IDisposable
             case "/lan-panel.js": Send(stream,"200 OK","text/javascript; charset=utf-8",lanScript); break;
             case "/mobile-data":
                 var data=MobileData;
-                Send(stream,data==null?"503 Service Unavailable":"200 OK","application/json; charset=utf-8",data);
+                Send(stream,data==null?"503 Service Unavailable":"200 OK","application/json; charset=utf-8",data,mobileRevision);
                 break;
             default: Send(stream,"404 Not Found","text/plain",null); break;
         }
     }
 
-    static void Send(NetworkStream stream,string status,string type,byte[] body) {
+    static void Send(NetworkStream stream,string status,string type,byte[] body,string mobileRevision=null) {
         var headers=Encoding.ASCII.GetBytes("HTTP/1.1 "+status+"\r\nContent-Type: "+type+
-            "\r\nContent-Length: "+(body==null?0:body.Length)+"\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n");
+            "\r\nContent-Length: "+(body==null?0:body.Length)+"\r\nCache-Control: no-store\r\n"+
+            (mobileRevision==null?"":"X-Quota-Mobile-Revision: "+mobileRevision+"\r\n")+"Connection: close\r\n\r\n");
         stream.Write(headers,0,headers.Length);
         if(body!=null)stream.Write(body,0,body.Length);
     }

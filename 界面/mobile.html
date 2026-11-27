@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-mobile-revision="">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="apple-touch-icon" href="/app-icon.png">
 <title>余量观测台</title>
 <style>
@@ -151,12 +151,12 @@ function countdown(win) {
 }
 function shortCountdown(win) {
     if (!win || !win.resetsAt)
-        return win && win.windowDurationMins === 300 && win.usedPercent === 0 ? '5 小时' : '—';
+        return win && win.windowDurationMins === 300 && win.usedPercent === 0 ? '5h' : '—';
     var seconds = win.resetsAt - Date.now() / 1000;
     if (seconds <= 0) return '待更新';
-    if (seconds < 60) return '不到 1 分钟';
+    if (seconds < 60) return '<1m';
     var minutes = Math.ceil(seconds / 60), hours = Math.floor(minutes / 60);
-    return hours ? hours + ' 小时 ' + (minutes % 60) + ' 分钟' : minutes + ' 分钟';
+    return (hours ? hours+'h' : '') + (minutes%60 || !hours ? minutes%60+'m' : '');
 }
 function showMeters(data, prefix) {
     function part(id) { return el(prefix ? prefix+id.charAt(0).toUpperCase()+id.slice(1) : id); }
@@ -200,20 +200,33 @@ function showTickets(id,count) {
     tickets.textContent = '';
     for (var i=0; i<count; i++) tickets.appendChild(document.createElement('i'));
 }
+var mobileRevision = document.documentElement.getAttribute('data-mobile-revision');
+var updating = false, updateTimer;
 function update() {
+    if (updating) return;
+    clearTimeout(updateTimer);
+    updating = true;
     var xhr = new XMLHttpRequest();
     xhr.open('GET', '/mobile-data?t='+Date.now(), true);
     xhr.timeout = 8000;
     xhr.onload = function () {
+        var revision = xhr.getResponseHeader('X-Quota-Mobile-Revision');
+        if (mobileRevision && /^[0-9a-f]{16}$/.test(revision) && revision !== mobileRevision) {
+            // Reload from the same address with a new query to bypass a restored copy in Safari.
+            window.location.replace('/?v='+revision);
+            return;
+        }
         try { if (xhr.status === 200) { show(JSON.parse(xhr.responseText)); return; } } catch (e) {}
         failed();
     };
     function failed() { show({state:'offline'}); }
     xhr.onerror = failed;
     xhr.ontimeout = failed;
-    xhr.onloadend = function () { setTimeout(update, 5000); };
+    xhr.onloadend = function () { updating = false; updateTimer = setTimeout(update, 5000); };
     xhr.send();
 }
+window.addEventListener('pageshow', function(e) { if (e.persisted) update(); });
+document.addEventListener('visibilitychange', function() { if (!document.hidden) update(); });
 update();
 </script>
 </body>
