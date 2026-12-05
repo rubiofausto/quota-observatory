@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 
 sealed class LanPreview : IDisposable
 {
-    const int Port = 8080;
+    const int Port = 18080;
     readonly TcpListener listener;
     readonly byte[] address;
     readonly byte[] mask;

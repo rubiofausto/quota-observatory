@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <link rel="apple-touch-icon" href="/app-icon.png">
+    <title>余量观测台</title>
+    <style>
+        html, body { margin:0; width:100%; height:100%; overflow:hidden; overscroll-behavior:none; background:#0c1015; color:#e2e8ea; font:16px sans-serif; }
+        body { position:fixed; }
+        .slide { position:absolute; width:100%; height:100%; left:0; top:0; will-change:transform; }
+        .slide img { position:absolute; width:100%; height:100%; object-fit:contain; }
+        #status { position:absolute; bottom:12px; left:12px; padding:8px; background:#0c1015; }
+        .page-dots { position:absolute; bottom:4px; left:50%; transform:translateX(-50%); display:flex; z-index:2; }
+        .page-dots button { width:36px; height:28px; border:0; padding:0; background:transparent; }
+        .page-dots button:after { content:""; display:block; width:7px; height:7px; margin:auto; border-radius:50%; background:#596965; }
+        .page-dots button[aria-pressed="true"]:after { background:#e5f2ee; }
+    </style>
+</head>
+<body>
+    <div class="slide" id="slide0"><img src="/ipad-placeholder-0.png" alt="Codex 和 Claude"></div>
+    <div class="slide" id="slide1"><img src="/ipad-placeholder-1.png" alt="Antigravity 和 Grok Bot"></div>
+    <div id="status" role="status">正在连接电脑面板…</div>
+    <nav class="page-dots" aria-label="切换页面"><button type="button" aria-label="第 1 页" aria-pressed="true"></button><button type="button" aria-label="第 2 页" aria-pressed="false"></button></nav>
+    <script>
+        var slides=[document.getElementById('slide0'),document.getElementById('slide1')];
+        var statusLabel=document.getElementById('status');
+        var dots=document.querySelectorAll('.page-dots button');
+        var pageVersion='__PAGE_VERSION__';
+        var pageIndex=0, touchStart=null, waitingPage=null, waitingUntil=0, firstState=true;
+        function positionPages(index,animate,offset) {
+            for(var i=0;i<slides.length;i++) {
+                slides[i].style.transition=animate?'transform 320ms cubic-bezier(.22,.75,.25,1)':'none';
+                slides[i].style.transform=offset===undefined ? 'translate3d('+((i-index)*100)+'%,0,0)' :
+                    'translate3d('+((i===index?0:(offset<0?window.innerWidth:-window.innerWidth))+offset)+'px,0,0)';
+            }
+        }
+        function showPage(index,animate,direction,dragged) {
+            var previous=pageIndex;
+            if(animate && previous!==index) {
+                direction=direction || (index>previous?-1:1);
+                if(!dragged) {positionPages(previous,false,direction*.01);slides[index].offsetWidth;}
+                slides[previous].style.transition=slides[index].style.transition='transform 320ms cubic-bezier(.22,.75,.25,1)';
+                slides[previous].style.transform='translate3d('+(direction*100)+'%,0,0)';
+                slides[index].style.transform='translate3d(0,0,0)';
+            } else positionPages(index,false);
+            pageIndex=index;
+            for(var i=0;i<dots.length;i++)dots[i].setAttribute('aria-pressed',i===index?'true':'false');
+        }
+        function switchTo(next,direction,dragged) {
+            if(next===pageIndex){positionPages(pageIndex,true);return;}
+            showPage(next,true,direction,dragged);
+            waitingPage=next;waitingUntil=new Date().getTime()+700;firstState=false;
+            var xhr=new XMLHttpRequest();
+            xhr.open('POST','/page/'+next,true);
+            xhr.onload=function(){if(xhr.status!==200){waitingPage=null;statusLabel.textContent='等待电脑面板连接…';statusLabel.style.display='block';}};
+            xhr.onerror=function(){waitingPage=null;statusLabel.textContent='等待电脑面板连接…';statusLabel.style.display='block';};
+            xhr.send();
+        }
+        dots[0].onclick=function(){switchTo(0,1,false);};
+        dots[1].onclick=function(){switchTo(1,-1,false);};
+        positionPages(0,false);
+        document.addEventListener('touchstart',function(e){
+            if(e.touches.length===1)touchStart={x:e.touches[0].clientX,y:e.touches[0].clientY};
+        },false);
+        document.addEventListener('touchmove',function(e){
+            if(e.cancelable)e.preventDefault();
+            if(!touchStart || e.touches.length!==1)return;
+            var x=e.touches[0].clientX-touchStart.x, y=e.touches[0].clientY-touchStart.y;
+            if(Math.abs(x)>Math.abs(y))positionPages(pageIndex,false,x);
+        },{passive:false});
+        document.addEventListener('touchcancel',function(){touchStart=null;positionPages(pageIndex,true);},false);
+        document.addEventListener('touchend',function(e){
+            if(!touchStart || !e.changedTouches.length)return;
+            var x=e.changedTouches[0].clientX-touchStart.x, y=e.changedTouches[0].clientY-touchStart.y;
+            touchStart=null;
+            if(Math.abs(x)<50 || Math.abs(x)<Math.abs(y)*1.3){positionPages(pageIndex,true);return;}
+            positionPages(pageIndex,false,x);
+            slides[0].offsetWidth;
+            switchTo(pageIndex===0?1:0,x<0?-1:1,true);
+        },false);
+        function sync() {
+            var xhr=new XMLHttpRequest();
+            xhr.open('GET','/page-state?t='+new Date().getTime(),true);
+            xhr.timeout=5000;
+            xhr.onload=function(){
+                if(xhr.status!==200){failed();return;}
+                var state;
+                try{state=JSON.parse(xhr.responseText);}catch(e){failed();return;}
+                if(state.version && state.version!==pageVersion){window.location.reload();return;}
+                statusLabel.style.display='none';
+                if(state.stable) {
+                    if(waitingPage===state.page && new Date().getTime()>=waitingUntil)waitingPage=null;
+                    if(waitingPage===null && !touchStart && pageIndex!==state.page)showPage(state.page,!firstState);
+                    firstState=false;
+                    var framePage=state.page, next=new Image();
+                    next.onload=function(){slides[framePage].getElementsByTagName('img')[0].src=next.src;};
+                    next.src='/page-frame/'+framePage+'?t='+new Date().getTime();
+                }
+                setTimeout(sync,1200);
+            };
+            function failed(){statusLabel.textContent='等待电脑面板连接…';statusLabel.style.display='block';setTimeout(sync,1200);}
+            xhr.onerror=failed;xhr.ontimeout=failed;xhr.send();
+        }
+        sync();
+    </script>
+</body>
+</html>

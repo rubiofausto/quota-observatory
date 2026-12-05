@@ -21,12 +21,13 @@ main {
     padding-left:calc(4px + env(safe-area-inset-left, 0px));
 }
 .card { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 10px; border: 1px solid #30515d; border-radius: 13px; background: #020609; color: #7eeaff; }
-.claude { margin-top: 5px; color: #ffbc94; background: #070403; border-color: #514035; }
+.mobile-page > .card + .card { margin-top: 5px; }
+.claude { color: #ffbc94; background: #070403; border-color: #514035; }
 #mobileViewport { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: pan-x pinch-zoom; }
 #mobileTrack { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; }
 .mobile-page { display: flex; flex-direction: column; flex: none; width: 100%; height: 100%; min-height: 0; }
 .antigravity { color:#fbbc05; background:#090702; border-color:#685824; }
-.grok { margin-top:5px; color:#e4edf2; background:#050607; border-color:#50595e; }
+.grok { color:#e4edf2; background:#050607; border-color:#50595e; }
 .product-icon { width:23px; height:23px; object-fit:contain; margin-right:6px; }
 .grok .battery { border-color:#9ca9ad; background:#222a2c; }
 .grok .battery:before { background:#9ca9ad; }
@@ -66,6 +67,7 @@ h2 { margin: 0; font-size: 20px; color: white; }
 .claude .battery:before { background: #bc9279; }
 #claudeFill { background: linear-gradient(#ffbc94,#b96e48); }
 #claudeReset { white-space: normal; text-align: center; }
+#mobileSnapshot { display:none; }
 .phone-palette {
     --picker-text:#b6c9c8; --picker-line:#354641; --picker-bg:#131818; --picker-ink:#f1f6f5;
     --picker-active:#1b302e; --picker-active-line:#426661; --picker-check:#95e8d7;
@@ -137,8 +139,34 @@ html[data-theme=light], [data-theme=light] body { background:#eef2f5; color:#1e2
     #mobileViewport { touch-action: pan-y pinch-zoom; }
     #mobileTrack { flex-direction: row; }
     .mobile-page { flex-direction:row; }
-    .claude { margin: 0 0 0 5px; }
-    .grok { margin: 0 0 0 5px; }
+    .mobile-page > .card + .card { margin: 0 0 0 5px; }
+}
+@media (orientation: landscape) and (max-width: 568px) and (min-height: 220px) {
+    .mobile-page > .codex { position:relative; }
+    #mobileSnapshot:not([hidden]) {
+        position:absolute; left:10px; right:10px; bottom:10px;
+        display:flex; align-items:center; min-height:30px; padding:3px 6px;
+        border:1px solid #30515d; border-radius:6px; background:#0b151b; color:#b6c9c8;
+        font-size:11px; white-space:nowrap;
+    }
+    #mobileSnapshotName { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; color:#f2f7f5; font-size:12px; }
+    .phone-snapshot-metric, .phone-snapshot-reset { display:flex; align-items:center; margin-left:8px; }
+    #mobileSnapshot svg { flex:none; width:13px; height:13px; margin-right:4px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+    .phone-snapshot-meter {
+        position:relative; width:37px; height:16px; border:1px solid #526a71; border-radius:4px;
+        background:#17272d; color:#f2f7f5; text-align:center; line-height:14px;
+    }
+    .phone-snapshot-meter i { position:absolute; left:0; top:0; bottom:0; width:0; border-radius:3px; background:#24505b; }
+    .phone-snapshot-meter b { position:relative; }
+    .phone-snapshot-reset { padding-left:7px; border-left:1px solid #30515d; color:#f2f7f5; }
+    [data-theme=light] #mobileSnapshot:not([hidden]) { background:#edf6f8; border-color:#bbd5de; color:#4e626c; }
+    [data-theme=light] #mobileSnapshotName, [data-theme=light] .phone-snapshot-reset { color:#1e2a31; }
+    [data-theme=light] .phone-snapshot-reset { border-color:#c7dbe2; }
+    [data-theme=light] .phone-snapshot-meter { background:#e0ebee; border-color:#91aab3; color:#1e2a31; }
+    [data-theme=light] .phone-snapshot-meter i { background:#afdbe5; }
+}
+@media (orientation: landscape) and (max-width: 568px) and (min-height: 220px) and (max-height: 279px) {
+    #mobileSnapshot:not([hidden]) { bottom:4px; min-height:20px; padding-top:1px; padding-bottom:1px; }
 }
 </style>
 </head>
@@ -146,7 +174,7 @@ html[data-theme=light], [data-theme=light] body { background:#eef2f5; color:#1e2
 <main>
 <div id="mobileViewport"><div id="mobileTrack">
 <div class="mobile-page" id="mobileFirst">
-<section class="card">
+<section class="card codex">
   <header><h2><span class="logo" aria-hidden="true">›_</span>Codex <span id="alias"></span><span id="tickets"></span></h2><span class="badge" id="status">连接中</span></header>
   <div class="metrics">
     <svg class="dial" viewBox="0 0 180 172" role="img" aria-label="Codex 短周期余量">
@@ -161,6 +189,21 @@ html[data-theme=light], [data-theme=light] body { background:#eef2f5; color:#1e2
       <b id="reset">—</b>
     </div>
   </div>
+  <aside id="mobileSnapshot" aria-label="副账号上次记录" hidden>
+    <b id="mobileSnapshotName"></b>
+    <span class="phone-snapshot-metric">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7.5"/><path d="M12 2v4M9 2h6m3 5 1.5-1.5M12 14l3-3"/></svg>
+      <span class="phone-snapshot-meter" id="mobileSnapshotShort" role="img"><i aria-hidden="true"></i><b></b></span>
+    </span>
+    <span class="phone-snapshot-metric">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7.5 3v4M16.5 3v4M3.5 10h17M7.5 14h2m3.5 0h2M7.5 17h2"/></svg>
+      <span class="phone-snapshot-meter" id="mobileSnapshotLong" role="img"><i aria-hidden="true"></i><b></b></span>
+    </span>
+    <span class="phone-snapshot-reset" title="短期重置">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6.5V12l3.5 2"/></svg>
+      <b id="mobileSnapshotReset"></b>
+    </span>
+  </aside>
 </section>
 <section class="card claude">
   <header><h2><span class="star" aria-hidden="true">✳</span>Claude <span id="claudeTickets"></span></h2><span class="badge" id="claudeStatus">等待客户端</span></header>
@@ -243,21 +286,34 @@ function el(id) { return document.getElementById(id); }
         if (!menu.hidden && (e.key==='Escape' || e.keyCode===27))setOpen(false,true);
     });
 })();
-(function () {
+var updateMobileAgentOrder = (function () {
     var viewport=el('mobileViewport'), track=el('mobileTrack');
     var pages=[el('mobileFirst'),el('mobileSecond')];
+    var agentIds=['codex','claude','antigravity','grok'];
+    var cards=agentIds.map(function(agent){return track.querySelector('.card.'+agent);});
     var dots=document.querySelectorAll('.page-dots button');
     var landscape=window.matchMedia('(orientation: landscape)');
     var reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
     var active=0, start=null, dragging=false, settleTimer=null;
+    var pendingAgentOrder;
 
+    function applyAgentOrder() {
+        if (start || settleTimer || !pendingAgentOrder) return;
+        pendingAgentOrder.forEach(function(agent,index){
+            var page=pages[Math.floor(index/2)];
+            var card=cards[agentIds.indexOf(agent)];
+            var slot=page.children[index%2] || null;
+            if (card!==slot) page.insertBefore(card,slot);
+        });
+        pendingAgentOrder=null;
+    }
     function position(percent) {
         var offset=-percent+'%';
         track.style.transform=landscape.matches?'translate3d('+offset+',0,0)':'translate3d(0,'+offset+',0)';
     }
     function finish(next) {
         start=null;
-        if (!dragging && next===active) return;
+        if (!dragging && next===active) {applyAgentOrder();return;}
         if (dragging) track.getBoundingClientRect();
         dragging=false;
         clearTimeout(settleTimer);
@@ -272,7 +328,9 @@ function el(id) { return document.getElementById(id); }
         settleTimer=animate?setTimeout(function () {
             track.style.transition='';
             settleTimer=null;
+            applyAgentOrder();
         },290):null;
+        applyAgentOrder();
     }
     dots[0].onclick=function(){finish(0);};
     dots[1].onclick=function(){finish(1);};
@@ -312,9 +370,18 @@ function el(id) { return document.getElementById(id); }
         settleTimer=null;
         track.style.transition='';
         position(active*100);
+        applyAgentOrder();
     }
     if (landscape.addEventListener) landscape.addEventListener('change',fitAfterRotation);
     else landscape.addListener(fitAfterRotation);
+    return function(order){
+        if (!Array.isArray(order) || order.length!==agentIds.length ||
+            !order.every(function(agent,index){
+                return agentIds.indexOf(agent)>=0 && order.indexOf(agent)===index;
+            })) return;
+        pendingAgentOrder=order;
+        applyAgentOrder();
+    };
 })();
 function remaining(win) {
     if (!win || typeof win.usedPercent !== 'number' || (win.resetsAt && win.resetsAt * 1000 <= Date.now())) return null;
@@ -349,9 +416,35 @@ function showMeters(data, prefix) {
     part('weekly').textContent = weekly === null ? '—' : (prefix ? Math.round(weekly) : weekly)+'%';
     part('reset').textContent = data.secondary && !data.secondary.resetsAt && data.secondary.resetLabel || countdown(data.secondary);
 }
+function showSnapshot(snapshot) {
+    var panel = el('mobileSnapshot');
+    panel.hidden = !snapshot;
+    if (!snapshot) return;
+    var name = snapshot.name || '副账号';
+    el('mobileSnapshotName').textContent = name;
+    var seen = new Date(snapshot.at);
+    panel.title = name + ' · 上次记录' + (isNaN(seen.getTime()) ? '' : ' ' + seen.toLocaleString());
+    var reset = snapshot.primary && snapshot.primary.resetsAt;
+    var seconds = reset ? reset - Date.now()/1000 : null;
+    var resetReached = seconds !== null && seconds <= 0;
+    function meter(id, label, value) {
+        var element = el(id), text = value === null ? '—' : value+'%';
+        element.title = label+'剩余 '+text;
+        element.setAttribute('aria-label',element.title);
+        element.firstElementChild.style.width = (value || 0)+'%';
+        element.lastElementChild.textContent = text;
+    }
+    meter('mobileSnapshotShort','短期',resetReached ? 100 : remaining(snapshot.primary));
+    meter('mobileSnapshotLong','长期',remaining(snapshot.secondary));
+    var minutes = Math.ceil(seconds/60), hours = Math.floor(minutes/60);
+    el('mobileSnapshotReset').textContent = seconds === null ? '未知' : resetReached ? '已重置' :
+        (hours ? hours+'小时' : '') + (minutes%60 || !hours ? minutes%60+'分' : '');
+}
 function show(data) {
+    updateMobileAgentOrder(data.agentOrder);
     showMeters(data,'');
     el('shortReset').textContent = shortCountdown(data.primary);
+    showSnapshot(data.snapshot);
     var c = data.claude || {};
     showMeters(c,'claude');
     el('claudeShortReset').textContent = shortCountdown(c.primary);

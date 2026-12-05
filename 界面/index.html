@@ -22,7 +22,7 @@
         </button>
     </div>
 </div>
-<span id="date"></span><time id="clock"></time><button id="close" title="关闭看板" aria-label="关闭看板">×</button></div></header>
+<span id="date"></span><time id="clock"></time><button id="showOrb" type="button" hidden>切换为悬浮球</button><button id="close" title="关闭看板" aria-label="关闭看板">×</button></div></header>
 <section class="cards" aria-label="账号额度">
 <article class="card codex"><div class="card-head"><h3><span class="terminal" aria-hidden="true">›_</span>Codex <small id="accountAlias"></small></h3><span class="reset-ticket" id="resetCards" role="img"></span><span class="chip" id="status">连接中</span></div>
 <div class="metrics"><div class="dial" id="shortDial" role="group" title="当前周期剩余"><canvas></canvas><div class="face"><div class="amount"><strong id="left">—</strong><small id="unit"></small></div></div></div>
@@ -32,6 +32,9 @@
         <b id="weekly">—</b>
     </div>
     <b id="later" title="长周期重置时间">—</b>
+    <div class="reset-probability" id="codexResetProbability" role="img" aria-label="未来 24 小时额外重置概率暂无数据" title="未来 24 小时额外重置概率 · UsageReset" hidden>
+        <i class="probability-ring" aria-hidden="true"><i></i></i><span>重置概率</span><b>—</b>
+    </div>
 </div></div>
 <aside id="otherAccount" aria-label="副账号上次快照" hidden>
     <b id="snapshotName"></b>
@@ -68,6 +71,14 @@
 <div class="section network-head"><h2>网络出口</h2><span class="rule"></span></div>
 <section class="route" aria-label="网络出口与泄露检测">
 <div class="route-info" aria-label="Claude AI 出口 IP"><div class="origin"><strong class="country" id="country"></strong><strong class="address" id="address">—</strong></div><span class="place" id="geo">等待 Net.Coffee</span></div>
+<div class="network-scores" id="networkScores" hidden>
+    <span class="safe score-bar" id="purityScore" role="img" data-label="IP 纯净度" aria-label="IP 纯净度，检测中" title="IP 纯净度 · 检测中">
+        <svg class="score-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.2 4.8h11.6l3.4 5.2L12 20.1 2.8 10zM3 10h18M10.7 4.8 8.6 10l3.4 10.1L15.4 10l-2.1-5.2"/></svg><b>—</b>
+    </span>
+    <span class="safe score-bar" id="environmentScore" role="img" data-label="Claude 环境评分（英文测试环境）" aria-label="Claude 环境评分（英文测试环境），检测中" title="Claude 环境评分（英文测试环境） · 检测中">
+        <span class="score-icon score-claude" aria-hidden="true">✳</span><b>—</b>
+    </span>
+</div>
 <div class="check-top">
     <span class="safe" id="dnsState">DNS 检测中</span>
     <span class="safe" id="udpState" title="WebRTC UDP 检测中">WebRTC 检测中</span>

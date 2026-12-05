@@ -44,10 +44,9 @@ sealed class SessionQuotaReader
         if(!DateTime.TryParse(Field(row,"timestamp") as string,CultureInfo.InvariantCulture,
             DateTimeStyles.AdjustToUniversal|DateTimeStyles.AssumeUniversal,out at) || at<=after)return null;
         var data=new Dictionary<string,object>();
-        foreach(var key in new[]{"primary","secondary"}) {
-            var window=Window(Field(limits,key));
-            if(window!=null)data[key]=window;
-        }
+        var primary=Window(Field(limits,"primary"));
+        var secondary=Window(Field(limits,"secondary"));
+        CodexQuota.SetWindows(data,primary,secondary,limits.ContainsKey("primary"));
         if(data.Count==0)return null;
         after=at; data["at"]=at.ToString("o");
         return data;

@@ -1,0 +1,87 @@
+.desktop-page-tabs { display: flex; gap: 8px; flex: none; margin-top: 12px; }
+.desktop-page-tabs button {
+    width: auto; height: 32px; padding: 0 12px;
+    font: 600 14px/1 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+.desktop-page-tabs button[aria-selected="true"] {
+    color: var(--blue); border-color: var(--blue); background: #0b242b;
+}
+#desktopQuotaPage { display: contents; }
+#desktopQuotaPage[hidden], #deviceBatteryPage[hidden], #deviceBatteryPage [hidden] { display: none; }
+#deviceBatteryPage {
+    --device-surface: #030809; --device-art-edge: #111b20; --device-art-center: #43555d;
+    --device-track: #213137; --device-outline: #547580; --device-low: #ff9d7e;
+    flex: 1; min-height: 0; overflow: auto; margin-top: 18px;
+}
+#deviceBatteryPage h2 { font-size: 19px; font-weight: 600; margin-bottom: 10px; }
+#deviceBatteryStatus { color: var(--muted); padding: 12px 0; font-size: 15px; }
+.device-battery-grid, .device-battery-status-list { list-style: none; margin: 0; padding: 0; }
+.device-battery-grid { --device-columns: 3; display: grid; grid-template-columns: repeat(var(--device-columns),minmax(0,1fr)); gap: 16px; }
+.device-battery-grid:has(> :only-child) { --device-columns: 1; }
+.device-battery-grid:has(> :nth-child(2):last-child) { --device-columns: 2; }
+.device-battery-card {
+    display: grid; grid-template-rows: 202px 1fr; min-width: 0;
+    background: var(--device-surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
+    --device-level: var(--blue);
+}
+.device-battery-card[data-kind="mouse"] { order: -1; }
+.device-battery-card.device-battery-low { --device-level: var(--device-low); }
+.device-battery-art {
+    position: relative; display: grid; place-items: center; overflow: hidden; color: var(--blue);
+    background: radial-gradient(ellipse at 50% 62%,var(--device-art-center),var(--device-art-edge) 89%);
+}
+.device-battery-art img {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    width: min(225px,88%); height: auto;
+}
+.device-battery-card[data-kind="keyboard"] img { width: min(390px,93%); }
+.device-battery-art > svg { width: 116px; height: 116px; }
+.device-battery-detail { display: grid; align-content: end; gap: 10px; min-width: 0; padding: 13px 18px 17px; }
+.device-battery-detail h3 { font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+.device-battery-reading { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 6px 14px; }
+.device-battery-shell {
+    position: relative; width: min(190px,calc(100% - 5px)); height: 31px; padding: 4px;
+    border: 2px solid var(--device-outline); border-radius: 8px; background: var(--device-track);
+}
+.device-battery-shell::after {
+    content: ""; position: absolute; top: 50%; right: -6px; width: 4px; height: 12px;
+    border-radius: 0 3px 3px 0; background: var(--device-outline); transform: translateY(-50%);
+}
+.device-battery-shell i { display: block; height: 100%; border-radius: 4px; background: var(--device-level); }
+.device-battery-value {
+    color: var(--device-level); text-align: right; white-space: nowrap;
+    font-size: 38px; line-height: 1; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.05em;
+}
+.device-battery-low-note { grid-column: 1 / -1; text-align: right; color: var(--device-level); font-size: 13px; }
+.device-battery-card:only-child { grid-template: minmax(262px,auto) / minmax(0,1.15fr) minmax(0,1fr); }
+.device-battery-card:only-child img { width: min(345px,92%); }
+.device-battery-card:only-child[data-kind="keyboard"] img { width: min(475px,94%); }
+.device-battery-card:only-child .device-battery-detail { align-content: center; gap: 17px; padding-inline: 34px; }
+.device-battery-card:only-child h3 { font-size: 21px; }
+.device-battery-card:only-child .device-battery-shell { width: min(250px,calc(100% - 5px)); height: 38px; }
+.device-battery-card:only-child .device-battery-value { font-size: 56px; }
+.device-battery-grid:has(> :nth-child(3)) .device-battery-card { grid-template-rows: 175px 1fr; }
+.device-battery-grid:has(> :nth-child(3)) .device-battery-detail { padding-inline: 14px; }
+.device-battery-grid:has(> :nth-child(3)) .device-battery-shell { width: min(145px,calc(100% - 5px)); }
+.device-battery-status-list {
+    margin-top: 12px; border: 1px solid var(--line); border-radius: 12px;
+    background: var(--device-art-edge); color: var(--muted);
+}
+.device-battery-status-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 9px 14px; }
+.device-battery-status-list li + li { border-top: 1px solid var(--line); }
+.device-battery-status-name { display: flex; align-items: center; gap: 9px; min-width: 0; overflow-wrap: anywhere; }
+.device-battery-status-name span { display: inline-flex; flex: none; color: var(--blue); }
+.device-battery-status-name svg { width: 18px; height: 18px; }
+.device-battery-status-name b { font-weight: 600; font-size: 14px; }
+.device-battery-status-list small { font-size: 13px; text-align: right; }
+[data-theme="light"] .desktop-page-tabs button[aria-selected="true"] { background: #e0f3f7; }
+[data-theme="light"] #deviceBatteryPage {
+    --device-surface: var(--panel); --device-art-edge: #f5f8fa; --device-art-center: #e2f0f3;
+    --device-track: #e9f0f3; --device-outline: #8daab5; --device-low: #a33c25;
+}
+@media (max-width: 760px) {
+    .device-battery-grid:has(> :nth-child(3)) { --device-columns: 2; }
+}
+@media (max-width: 500px) {
+    .device-battery-grid { grid-template-columns: minmax(0,1fr); }
+}

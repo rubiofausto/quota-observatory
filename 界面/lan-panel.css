@@ -26,9 +26,8 @@
 .lan-panel .battery-cell { top: 5px; right: 5px; bottom: 5px; left: 5px; }
 .lan-panel .battery-cell::after { top: 0; right: 0; bottom: 0; left: 0; }
 .lan-panel #batteryFill, .lan-panel #claudeBatteryFill, .lan-panel .future-fill { right: 0; bottom: 0; left: 0; }
-.lan-panel.has-snapshot .claude .metrics,
-.lan-panel.has-snapshot .future-cards .metrics { margin-bottom: 65px; }
-.lan-panel.has-snapshot .future-cards .antigravity::after {
+.lan-panel.has-snapshot .card:not(.codex) .metrics { margin-bottom: 65px; }
+.lan-panel.has-snapshot .antigravity::after {
     content: ""; position: absolute; left: 21px; right: 21px; bottom: 72px; height: 65px; border-top: 1px solid #394343;
 }
 @supports not (inset: 0) {

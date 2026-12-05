@@ -16,15 +16,23 @@ using Microsoft.Web.WebView2.WinForms;
 static class Program
 {
     public const string Title = "余量观测台";
+    public const string ProfileName = "QuotaPanel";
+    const string InstanceName = @"Local\RubioQuotaPanel.1";
+    public const string OrbTitle = Title+" · 悬浮球";
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls,string name);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
     [STAThread] static void Main()
     {
         SetProcessDpiAwarenessContext(new IntPtr(-4));
         bool first;
-        using (var mutex = new Mutex(true, @"Local\QuotaObservatory.1", out first)) {
-            if (!first) { SetForegroundWindow(FindWindow(null,Title)); return; }
+        using (var mutex = new Mutex(true, InstanceName, out first)) {
+            if (!first) {
+                var orb=FindWindow(null,OrbTitle);
+                SetForegroundWindow(IsWindowVisible(orb)?orb:FindWindow(null,Title));
+                return;
+            }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Screen target = MonitorTarget.Find();
@@ -66,7 +74,11 @@ sealed class PanelWindow : Form
     readonly WebView2 browser = new WebView2();
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
     readonly System.Windows.Forms.Timer agentTimer = new System.Windows.Forms.Timer();
+    readonly System.Windows.Forms.Timer deviceBatteryTimer = new System.Windows.Forms.Timer();
+    bool deviceBatteryOpen,readingDeviceBattery;
     string lastAgent;
+    string orbPreferredAgent = "codex";
+    FloatingQuotaWindow floatingQuota;
     readonly System.Windows.Forms.Timer accountDelay = new System.Windows.Forms.Timer();
     readonly System.Windows.Forms.Timer sessionDelay = new System.Windows.Forms.Timer();
     readonly HashSet<string> changedSessions=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -97,10 +109,14 @@ sealed class PanelWindow : Form
     Dictionary<string,object> antigravityQuota;
     LanPreview preview;
     CoreWebView2Environment networkEnvironment;
+    bool readingResetForecast;
+    readonly Dictionary<string,Tuple<int,DateTime>> resetForecasts=new Dictionary<string,Tuple<int,DateTime>>();
     bool checkingNetwork;
+    int networkCheckRevision;
     Dictionary<string,object> mobileQuota;
     string mobileSnapshotKey;
     object mobileSnapshot;
+    string[] mobileAgentOrder;
     Dictionary<string,object> mobileNetwork;
     string mobileNetworkState;
     int fetchingRevision = -1;
@@ -117,8 +133,8 @@ sealed class PanelWindow : Form
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor=Color.FromArgb(12,16,21); browser.DefaultBackgroundColor=BackColor;
         browser.Dock=DockStyle.Fill; Controls.Add(browser);
-        timer.Interval=5*60*1000; timer.Tick+=async (s,e)=>await UpdateQuota();
-        agentTimer.Interval=1000; agentTimer.Tick+=async (s,e)=>{ReadAgentActivity();await CheckClaudeCache();};
+        timer.Interval=5*60*1000; timer.Tick+=async (s,e)=>await Task.WhenAll(UpdateQuota(),ReadResetForecast());
+        agentTimer.Interval=1000; agentTimer.Tick+=async (s,e)=>{ReadAgentActivity();RefreshFloatingQuota();await CheckClaudeCache();};
         sessionDelay.Interval=100;
         sessionDelay.Tick+=async (s,e)=>{sessionDelay.Stop();await ReadSessions();};
         accountDelay.Interval=250;
@@ -132,9 +148,12 @@ sealed class PanelWindow : Form
         antigravityDelay.Tick+=async (s,e)=>{antigravityDelay.Stop();await ReadAntigravityQuota();};
         antigravityTimer.Interval=5*60*1000;
         antigravityTimer.Tick+=async (s,e)=>await ReadAntigravityQuota();
+        deviceBatteryTimer.Interval=30000;
+        deviceBatteryTimer.Tick+=async (s,e)=>await ReadDeviceBatteries();
+        VisibleChanged+=async (s,e)=>await SetDeviceBatteryPolling();
         Shown+=async (s,e)=> {
             try {
-                var profile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"QuotaObservatory","WebView");
+                var profile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),Program.ProfileName,"WebView");
                 var env=await CoreWebView2Environment.CreateAsync(null,profile,null);
                 networkEnvironment=env;
                 await browser.EnsureCoreWebView2Async(env);
@@ -142,8 +161,15 @@ sealed class PanelWindow : Form
                 core.Settings.AreDefaultContextMenusEnabled=false; core.Settings.IsZoomControlEnabled=false;
                 core.SetVirtualHostNameToFolderMapping("quota-panel.local",Path.Combine(Application.StartupPath,"界面"),CoreWebView2HostResourceAccessKind.DenyCors);
                 core.NavigationStarting+=(sender,args)=> {args.Cancel=args.Uri!="https://quota-panel.local/index.html";};
+                var deviceScript=Path.Combine(Application.StartupPath,"界面","device-battery.js");
+                if(File.Exists(deviceScript))await core.AddScriptToExecuteOnDocumentCreatedAsync(File.ReadAllText(deviceScript,Encoding.UTF8));
                 core.WebMessageReceived+=async (sender,args)=> {
                     var command=args.TryGetWebMessageAsString();
+                    if(command=="deviceBatteryOpen" || command=="deviceBatteryClose") {
+                        deviceBatteryOpen=command=="deviceBatteryOpen";
+                        await SetDeviceBatteryPolling();
+                        return;
+                    }
                     if(command.StartsWith("phoneAlias:",StringComparison.Ordinal)) {
                         var fields=command.Split(new[]{':'},4);
                         object key;
@@ -155,7 +181,15 @@ sealed class PanelWindow : Form
                         }
                         return;
                     }
+                    if(command.StartsWith("agentOrder:",StringComparison.Ordinal)) {
+                        SetMobileAgentOrder(command.Substring("agentOrder:".Length));
+                        return;
+                    }
                     if(command=="close"){Close();return;}
+                    if(command.StartsWith("showOrb:",StringComparison.Ordinal)) {
+                        ShowFloatingQuota(command.Substring("showOrb:".Length));
+                        return;
+                    }
                     if(command=="exitChanged"){await CheckNetwork();return;}
                     if(command=="ready"){
                         WatchAccount();
@@ -163,15 +197,66 @@ sealed class PanelWindow : Form
                         agentTimer.Start();
                         ReadAgentActivity();
                         preview=LanPreview.TryStart();
+                        UpdateMobileData();
                         claudeTimer.Start(); antigravityTimer.Start();
-                        await Task.WhenAll(UpdateQuota(), CheckNetwork(), ReadClaudeQuota(), ReadAntigravityQuota());
+                        await Task.WhenAll(UpdateQuota(), CheckNetwork(), ReadClaudeQuota(), ReadAntigravityQuota(), ReadResetForecast());
                     }
                 };
                 core.Navigate("https://quota-panel.local/index.html");
             } catch(Exception e2) {MessageBox.Show("看板启动失败："+e2.Message,Text);Close();}
         };
         FormClosed+=(s,e)=>{if(accountWatcher!=null)accountWatcher.Dispose();if(sessionWatcher!=null)sessionWatcher.Dispose();sessionDelay.Dispose();accountDelay.Dispose();timer.Dispose();networkTimer.Dispose();claudeTimer.Dispose();claudeDelay.Dispose();if(claudeProfile!=null)claudeProfile.Dispose();if(claudeCache!=null)claudeCache.Dispose();antigravityTimer.Dispose();antigravityDelay.Dispose();if(antigravitySessions!=null)antigravitySessions.Dispose();if(antigravityHub!=null)antigravityHub.Dispose();if(preview!=null)preview.Dispose();};
-        FormClosed+=(s,e)=>{agentTimer.Dispose();if(claudeSessions!=null)claudeSessions.Dispose();};
+        FormClosed+=(s,e)=>{deviceBatteryOpen=false;deviceBatteryTimer.Dispose();agentTimer.Dispose();if(claudeSessions!=null)claudeSessions.Dispose();if(floatingQuota!=null)floatingQuota.Dispose();};
+    }
+    async Task SetDeviceBatteryPolling() {
+        if(IsDisposed || Disposing)return;
+        if(!deviceBatteryOpen || !Visible) {deviceBatteryTimer.Stop();return;}
+        deviceBatteryTimer.Start();
+        await ReadDeviceBatteries();
+    }
+    async Task ReadDeviceBatteries() {
+        if(readingDeviceBattery || !deviceBatteryOpen || !Visible)return;
+        readingDeviceBattery=true;
+        try {
+            List<DeviceBatteryRow> devices=null;
+            try {devices=await DeviceBattery.Read();}
+            catch(Exception error) {Debug.WriteLine(error);}
+            if(IsDisposed || Disposing || !deviceBatteryOpen || !Visible)return;
+            var payload=new JavaScriptSerializer().Serialize(new {devices,failed=devices==null});
+            await browser.CoreWebView2.ExecuteScriptAsync("window.showDeviceBatteries("+payload+")");
+        } catch(InvalidOperationException) {
+            if(!IsDisposed && !Disposing)throw;
+        } finally {readingDeviceBattery=false;}
+    }
+    void ShowFloatingQuota(string preferredAgent) {
+        if(preferredAgent=="codex" || preferredAgent=="claude" || preferredAgent=="antigravity" || preferredAgent=="grok")
+            orbPreferredAgent=preferredAgent;
+        if(floatingQuota==null) {
+            var path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                Program.ProfileName,"orb-position.txt");
+            floatingQuota=new FloatingQuotaWindow(Screen.FromControl(this),path,RestorePanel);
+            floatingQuota.FormClosing+=(sender,args)=>{
+                if(args.CloseReason!=CloseReason.UserClosing && args.CloseReason!=CloseReason.TaskManagerClosing)return;
+                args.Cancel=true;
+                BeginInvoke(new Action(Close));
+            };
+        }
+        UpdateFloatingQuota();
+        floatingQuota.Show();
+        Hide();
+    }
+    void RestorePanel() {
+        Show();
+        Activate();
+        floatingQuota.Hide();
+    }
+    void RefreshFloatingQuota() {
+        if(floatingQuota!=null && floatingQuota.Visible)UpdateFloatingQuota();
+    }
+    void UpdateFloatingQuota() {
+        var agent=lastAgent??orbPreferredAgent;
+        var quota=agent=="claude"?claudeQuota:agent=="antigravity"?antigravityQuota:agent=="codex"?mobileQuota:null;
+        floatingQuota.SetQuota(agent,FloatingQuotaWindow.ReadRemaining(quota,DateTimeOffset.UtcNow));
     }
     void ReadAgentActivity() {
         var window=GetForegroundWindow();
@@ -210,9 +295,8 @@ sealed class PanelWindow : Form
     }
     FileSystemWatcher WatchClaude(string folder,string pattern,bool profile,bool recursive=false) {
         if(!Directory.Exists(folder))return null;
-        FileSystemWatcher watcher=null;
+        var watcher=new FileSystemWatcher(folder,pattern);
         try {
-            watcher=new FileSystemWatcher(folder,pattern);
             watcher.IncludeSubdirectories=recursive;
             watcher.SynchronizingObject=this;
             watcher.NotifyFilter=NotifyFilters.FileName|NotifyFilters.LastWrite|NotifyFilters.Size;
@@ -222,9 +306,8 @@ sealed class PanelWindow : Form
             watcher.Error+=(s,e)=>QueueClaude(profile);
             watcher.EnableRaisingEvents=true;
             return watcher;
-        } catch(IOException) {} catch(UnauthorizedAccessException) {} catch(ArgumentException) {}
-        if(watcher!=null)watcher.Dispose();
-        return null;
+        } catch(IOException) {} catch(UnauthorizedAccessException) {}
+        watcher.Dispose();return null;
     }
     void QueueClaude(bool profile) {
         if(IsDisposed || Disposing)return;
@@ -246,6 +329,7 @@ sealed class PanelWindow : Form
         var json=new JavaScriptSerializer().Serialize(data);
         if(claudeJson==json)return;
         claudeQuota=data;claudeJson=json;
+        RefreshFloatingQuota();
         browser.CoreWebView2.PostWebMessageAsJson(json);
         UpdateMobileData();
     }
@@ -271,7 +355,10 @@ sealed class PanelWindow : Form
                 claudeAccount=claudeReader.Account();
                 claudeProfile=WatchClaude(ClaudeDesktopQuota.Folder(),"config.json",true);
             }
-            if(claudeCache==null)claudeCache=WatchClaude(ClaudeDesktopQuota.CacheFolder(),"data_*",false);
+            var cacheFolder=ClaudeDesktopQuota.CacheFolder();
+            var cacheFilter=ClaudeDesktopQuota.CacheFilter(cacheFolder);
+            if(claudeCache==null)claudeCache=WatchClaude(cacheFolder,cacheFilter,false);
+            else if(claudeCache.Filter!=cacheFilter)claudeCache.Filter=cacheFilter;
             if(claudeSessions==null)claudeSessions=WatchClaude(Path.Combine(ClaudeDesktopQuota.Folder(),"claude-code-sessions"),"local_*.json",false,true);
             int revision=claudeRevision;
             var data=await Task.Run(()=>claudeReader.Read(revision));
@@ -319,6 +406,7 @@ sealed class PanelWindow : Form
     }
     void PublishAntigravity(Dictionary<string,object> data) {
         antigravityQuota=data;
+        RefreshFloatingQuota();
         browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(data));
         UpdateMobileData();
     }
@@ -437,10 +525,13 @@ sealed class PanelWindow : Form
     async Task CheckNetwork() {
         if(checkingNetwork || IsDisposed)return;
         checkingNetwork=true;
+        var revision=++networkCheckRevision;
         const string url="https://ip.net.coffee/claude/";
         Dictionary<string,object> result=null;
+        Task<Dictionary<string,object>[]> scoreRead=null;
         try {
             SendNetwork("checking",null);
+            scoreRead=IppureScores.Read(this,networkEnvironment);
             var script=File.ReadAllText(Path.Combine(Application.StartupPath,"界面","net-read.js"));
             using(var probe=new WebView2 {Dock=DockStyle.Fill,TabStop=false}) {
                 Controls.Add(probe); probe.SendToBack();
@@ -473,6 +564,25 @@ sealed class PanelWindow : Form
             }
         } catch(Exception) { /* A partial result still identifies the fields the site completed. */ }
         finally {checkingNetwork=false;SendNetwork("done",result);}
+        if(scoreRead==null)return;
+        var scores=await scoreRead;
+        if(revision!=networkCheckRevision || IsDisposed || Disposing || browser.CoreWebView2==null)return;
+        browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(IppureScores.Message(result,scores)));
+    }
+    async Task ReadResetForecast() {
+        if(readingResetForecast || IsDisposed || Disposing)return;
+        readingResetForecast=true;
+        try {
+            var fresh=await ResetForecast.Read(this,networkEnvironment);
+            var at=DateTime.UtcNow;
+            foreach(var pair in fresh)resetForecasts[pair.Key]=Tuple.Create(pair.Value,at);
+            if(IsDisposed || Disposing || browser.CoreWebView2==null)return;
+            var forecasts=new Dictionary<string,object>();
+            foreach(var pair in resetForecasts)
+                forecasts[pair.Key]=new {probability=pair.Value.Item1,at=pair.Value.Item2.ToString("o"),stale=!fresh.ContainsKey(pair.Key)};
+            var message=new {type="resetForecast",forecasts=forecasts};
+            browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(message));
+        } finally {readingResetForecast=false;}
     }
     async Task UpdateQuota() {
         int revision=accountRevision;
@@ -506,10 +616,19 @@ sealed class PanelWindow : Form
     void SendQuota(Dictionary<string,object> data) {
         if(!IsDisposed && !Disposing && browser.CoreWebView2!=null) {
             mobileQuota=data;
+            RefreshFloatingQuota();
             UpdateMobileData();
             browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(data));
         }
     }
+    void SetMobileAgentOrder(string value) {
+        if(mobileAgentOrder!=null && string.Join(",",mobileAgentOrder)==value)return;
+        var order=value.Split(',');
+        if(order.Length!=4 || !new HashSet<string>(order).SetEquals(new[]{"codex","claude","antigravity","grok"}))return;
+        mobileAgentOrder=order;
+        UpdateMobileData();
+    }
+
     void UpdateMobileData() {
         if(preview==null)return;
         object primary=null,secondary=null,state=null,at=null,dns=null,udp=null,ip=null;
@@ -530,13 +649,27 @@ sealed class PanelWindow : Form
         }
         var snapshot=Object.Equals(accountKey,mobileSnapshotKey)?mobileSnapshot:null;
         var data=new {primary,secondary,state,at,ok,displayName,planType,resetCardCount,claude=claudeQuota,antigravity=antigravityQuota,
-            snapshot,dns,udp,ip,country,geo,regionCode,hasExit=ip!=null && Convert.ToString(ip)!="",networkState=mobileNetworkState};
+            snapshot,agentOrder=mobileAgentOrder,dns,udp,ip,country,geo,regionCode,hasExit=ip!=null && Convert.ToString(ip)!="",networkState=mobileNetworkState};
         preview.MobileData=Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(data));
     }
 }
 
 static class CodexQuota
 {
+    static bool IsWeekly(Dictionary<string,object> window) {
+        object duration;
+        return window!=null && window.TryGetValue("windowDurationMins",out duration) && Object.Equals(duration,10080);
+    }
+    internal static void SetWindows(Dictionary<string,object> data,Dictionary<string,object> primary,Dictionary<string,object> secondary,bool primaryKnown=true) {
+        if(secondary==null && IsWeekly(primary)) {
+            secondary=primary;
+            primary=null;
+        }
+        // A weekly-only account shows a full dial without a five-hour reset time.
+        if(primaryKnown && primary==null && IsWeekly(secondary))primary=new Dictionary<string,object>{{"usedPercent",0}};
+        if(primary!=null)data["primary"]=primary;
+        if(secondary!=null)data["secondary"]=secondary;
+    }
     public static string AccountKey(string id) {
         using(var hash=System.Security.Cryptography.SHA256.Create())
             return Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(id)));
@@ -585,7 +718,11 @@ static class CodexQuota
                 if(r.TryGetValue("rateLimitResetCredits",out credits) && credits is Dictionary<string,object> &&
                     ((Dictionary<string,object>)credits).TryGetValue("availableCount",out count))
                     data["resetCardCount"]=count;
-                foreach(var key in new[]{"primary","secondary","planType"})if(v.ContainsKey(key))data[key]=v[key];
+                object primary,secondary,plan;
+                v.TryGetValue("primary",out primary);
+                v.TryGetValue("secondary",out secondary);
+                SetWindows(data,primary as Dictionary<string,object>,secondary as Dictionary<string,object>);
+                if(v.TryGetValue("planType",out plan))data["planType"]=plan;
                 return data;
             } finally {p.StandardInput.Close();if(!p.WaitForExit(700))p.Kill();}
         }

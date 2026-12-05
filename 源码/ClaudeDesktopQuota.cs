@@ -15,6 +15,8 @@ sealed class ClaudeDesktopQuota
 {
     const int BlockHeaderSize=8192, EntrySize=256, MaxUsageSize=64*1024;
     const uint BlockMagic=0xC104CAC3;
+    const int SimpleRecordSize=24, MaxSimpleKeySize=512;
+    const ulong SimpleHeaderMagic=0xfcfb6d1ba7725c30, SimpleFooterMagic=0xf4fa6f45970d41d8;
     const string UsageKey="1/0/https://claude.ai/api/organizations/";
     static readonly Regex UsagePath=new Regex(@"^([0-9a-f-]{36})/usage(?:\?(?:via=plan|cedar_ember=1&skip_spend=1|skip_spend=1|at_wall=1&skip_spend=1))?$");
     static readonly Regex AccountId=new Regex("\"lastKnownAccountUuid\"\\s*:\\s*\"([0-9a-f-]{36})\"");
@@ -29,13 +31,14 @@ sealed class ClaudeDesktopQuota
     volatile CacheEntry[] observed=new CacheEntry[0];
     readonly string planPath;
     JsonObject savedPlan;
-    bool planNeedsSave;
+    bool recoverPlan, planNeedsSave;
 
     public ClaudeDesktopQuota():this(Path.Combine(Environment.GetFolderPath(
-        Environment.SpecialFolder.LocalApplicationData),"QuotaObservatory","claude-plan.json")) {}
+        Environment.SpecialFolder.LocalApplicationData),"QuotaPanel","claude-plan.json")) {}
     internal ClaudeDesktopQuota(string planPath) {
         this.planPath=planPath;
         savedPlan=ReadSavedPlan();
+        recoverPlan=savedPlan==null;
     }
 
     public static string Folder() {
@@ -43,6 +46,8 @@ sealed class ClaudeDesktopQuota
             "Claude-Data","claude_pzs8sxrjxfjjc");
     }
     public static string CacheFolder() {return Path.Combine(Folder(),"Cache","Cache_Data");}
+    static bool IsSimpleCache(string root) {return Directory.Exists(Path.Combine(root,"index-dir"));}
+    public static string CacheFilter(string root) {return IsSimpleCache(root)?"*_0":"data_*";}
     public static JsonObject State(string state) {return new JsonObject{{"type","claude"},{"state",state}};}
     static object Field(JsonObject obj,string key) {
         object value;
@@ -181,7 +186,13 @@ sealed class ClaudeDesktopQuota
         public int Offset;
         public string Key,Date;
     }
-    static IEnumerable<Response> ReadResponses(string root,DateTime since,List<CacheEntry> entries) {
+    static IEnumerable<Response> ReadResponses(string root,DateTime since,bool recoverPlan,List<CacheEntry> entries) {
+        return IsSimpleCache(root)?ReadSimpleResponses(root,since,recoverPlan):ReadBlockResponses(root,since,recoverPlan,entries);
+    }
+    static DateTime EarliestUsage(string key,DateTime since,bool recoverPlan) {
+        return recoverPlan && key.EndsWith("?cedar_ember=1&skip_spend=1",StringComparison.Ordinal)?DateTime.MinValue:since;
+    }
+    static IEnumerable<Response> ReadBlockResponses(string root,DateTime since,bool recoverPlan,List<CacheEntry> entries) {
         // Chromium's 256-byte block files contain HTTP cache entries and pointers to headers/body.
         var seen=new HashSet<int>();
         int file=1;
@@ -204,8 +215,10 @@ sealed class ClaudeDesktopQuota
                     var entry=new CacheEntry{File=path,Offset=offset,Key=key};
                     entries.Add(entry);
                     Response payload=null;
-                    try {payload=ReadResponse(root,bytes,entry,match.Groups[1].Value,since);}
-                    catch(IOException) {} catch(InvalidDataException) {} catch(ArgumentException) {} catch(InvalidOperationException) {}
+                    try {
+                        payload=ReadResponse(root,bytes,entry,match.Groups[1].Value,EarliestUsage(key,since,recoverPlan));
+                    }
+                    catch(IOException) {} catch(ArgumentException) {} catch(InvalidOperationException) {}
                     if(payload!=null)yield return payload;
                 }
             }
@@ -219,10 +232,14 @@ sealed class ClaudeDesktopQuota
         int offset=marker.Offset;
         var headers=ReadHeaders(root,entry,offset);
         marker.Date=ResetDateHeader.Match(headers).Groups[1].Value;
+        return ParseResponse(headers,marker.Date,org,since,
+            ()=>ReadBlock(root,BitConverter.ToUInt32(entry,offset+60),BitConverter.ToInt32(entry,offset+44)));
+    }
+    static Response ParseResponse(string headers,string date,string org,DateTime since,Func<byte[]> readBody) {
         if(!headers.Contains("HTTP/1.1 200") && !headers.Contains("HTTP/1.0 200"))return null;
-        var at=Date(marker.Date);
+        var at=Date(date);
         if(!at.HasValue || at.Value.UtcDateTime<since || at.Value>DateTimeOffset.UtcNow.AddMinutes(1))return null;
-        var body=ReadBlock(root,BitConverter.ToUInt32(entry,offset+60),BitConverter.ToInt32(entry,offset+44));
+        var body=readBody();
         if(body==null)return null;
         string encoding=EncodingHeader.Match(headers).Groups[1].Value.ToLowerInvariant();
         if(encoding=="zstd" || encoding=="gzip")body=Expand(body,encoding);
@@ -231,11 +248,70 @@ sealed class ClaudeDesktopQuota
         var json=Json.DeserializeObject(Encoding.UTF8.GetString(body)) as JsonObject;
         return json==null?null:new Response{Organization=org,At=at.Value,Data=json};
     }
+    static IEnumerable<Response> ReadSimpleResponses(string root,DateTime since,bool recoverPlan) {
+        foreach(var file in new DirectoryInfo(root).EnumerateFiles("*_0")) {
+            if(file.Name.Length!=18 || file.Length>2*MaxUsageSize+MaxSimpleKeySize+3*SimpleRecordSize+32)continue;
+            Response response=null;
+            try {
+                using(var stream=Open(file.FullName))response=ReadSimpleResponse(stream,since,recoverPlan);
+            } catch(IOException) {} catch(ArgumentException) {} catch(InvalidOperationException) {}
+            if(response!=null)yield return response;
+        }
+    }
+    static Response ReadSimpleResponse(FileStream stream,DateTime since,bool recoverPlan) {
+        // Chromium stores the body before the headers and describes the headers in the final footer.
+        var length=stream.Length;
+        var header=ReadBytes(stream,SimpleRecordSize);
+        if(header==null || BitConverter.ToUInt64(header,0)!=SimpleHeaderMagic || BitConverter.ToUInt32(header,8)!=5)return null;
+        int keySize=BitConverter.ToInt32(header,12);
+        if(keySize<UsageKey.Length+42 || keySize>MaxSimpleKeySize || length<3*SimpleRecordSize+keySize)return null;
+        var keyBytes=ReadBytes(stream,keySize);
+        if(keyBytes==null)return null;
+        var key=Encoding.ASCII.GetString(keyBytes);
+        if(!key.StartsWith(UsageKey,StringComparison.Ordinal))return null;
+        var match=UsagePath.Match(key.Substring(UsageKey.Length));
+        if(!match.Success)return null;
+
+        long bodyStart=stream.Position;
+        stream.Position=length-SimpleRecordSize;
+        var headerFooter=ReadBytes(stream,SimpleRecordSize);
+        if(headerFooter==null || BitConverter.ToUInt64(headerFooter,0)!=SimpleFooterMagic)return null;
+        int headersSize=BitConverter.ToInt32(headerFooter,16);
+        bool hasKeyDigest=(headerFooter[8]&2)!=0;
+        long headersStart=length-SimpleRecordSize-(hasKeyDigest?32:0)-headersSize;
+        long bodySize=headersStart-SimpleRecordSize-bodyStart;
+        if(headersSize<=0 || headersSize>MaxUsageSize || bodySize<=0 || bodySize>MaxUsageSize)return null;
+        stream.Position=headersStart;
+        var headersBytes=ReadBytes(stream,headersSize);
+        if(!MatchesSimpleChecksum(headersBytes,headerFooter))return null;
+        var headers=Encoding.ASCII.GetString(headersBytes);
+        return ParseResponse(headers,ResetDateHeader.Match(headers).Groups[1].Value,match.Groups[1].Value,
+            EarliestUsage(key,since,recoverPlan),()=>{
+                stream.Position=headersStart-SimpleRecordSize;
+                var bodyFooter=ReadBytes(stream,SimpleRecordSize);
+                if(bodyFooter==null || BitConverter.ToUInt64(bodyFooter,0)!=SimpleFooterMagic)return null;
+                stream.Position=bodyStart;
+                var body=ReadBytes(stream,(int)bodySize);
+                return stream.Length==length && MatchesSimpleChecksum(body,bodyFooter)?body:null;
+            });
+    }
+    static bool MatchesSimpleChecksum(byte[] data,byte[] footer) {
+        if(data==null)return false;
+        if((footer[8]&1)==0)return true;
+        uint crc=UInt32.MaxValue;
+        foreach(var value in data) {
+            crc^=value;
+            for(int bit=0;bit<8;bit++)crc=(crc&1)==0?crc>>1:(crc>>1)^0xedb88320U;
+        }
+        return ~crc==BitConverter.ToUInt32(footer,12);
+    }
     public bool CacheChanged() {
         // Chromium updates these blocks through memory mapping, which may leave file metadata unchanged.
+        // Simple cache files send file change notifications and do not need this polling.
+        var root=CacheFolder();
+        if(IsSimpleCache(root))return false;
         var entries=observed;
         if(entries.Length==0)return true;
-        var root=CacheFolder();
         try {
             foreach(var entry in entries)using(var stream=Open(entry.File)) {
                 stream.Position=entry.Offset;
@@ -266,25 +342,32 @@ sealed class ClaudeDesktopQuota
             string current=ReadAccount(config);
             if(String.IsNullOrEmpty(current)) {
                 account=null;
+                recoverPlan=false;
                 return State("signedOut");
             }
+            if(revision!=0 || (account!=null && current!=account))recoverPlan=false;
             if(current!=account || revision!=accountRevision) {
                 account=current;
                 accountRevision=revision;
-                accountAt=File.GetLastWriteTimeUtc(config);
+                accountAt=File.GetLastWriteTimeUtc(config).AddSeconds(-1);
             }
             if(!started.HasValue)return State("waiting");
             var since=started.Value>accountAt?started.Value:accountAt;
             var entries=new List<CacheEntry>();
-            Response usage=null, resets=null, planResponse=null;
+            Response usage=null, resets=null;
+            var plans=new Dictionary<string,Response>();
             bool ambiguous=false;
-            foreach(var result in ReadResponses(Path.Combine(folder,"Cache","Cache_Data"),since,entries)) {
+            foreach(var result in ReadResponses(Path.Combine(folder,"Cache","Cache_Data"),since,recoverPlan,entries)) {
                 var details=Field(result.Data,"cedar_ember") as JsonObject;
+                Response previousPlan;
+                if(PlanType(details)!=null && (!plans.TryGetValue(result.Organization,out previousPlan) || result.At>=previousPlan.At))
+                    plans[result.Organization]=result;
+                // Older responses may establish the plan, but only current data can establish the active organization and quota.
+                if(result.At.UtcDateTime<since)continue;
                 // With multiple possible organizations, wait for an unambiguous current response.
                 if(usage!=null && result.Organization!=usage.Organization)ambiguous=true;
                 if(usage==null || result.At>=usage.At)usage=result;
                 if(details!=null && (resets==null || result.At>=resets.At))resets=result;
-                if(PlanType(details)!=null && (planResponse==null || result.At>=planResponse.At))planResponse=result;
             }
             observed=entries.ToArray();
             if(ReadAccount(config)!=current)return State("syncing");
@@ -292,6 +375,9 @@ sealed class ClaudeDesktopQuota
             var grants=resets==null?null:Field(resets.Data,"cedar_ember") as JsonObject;
             var snapshot=Snapshot(usage.Data,grants,usage.At,resets==null?DateTimeOffset.MinValue:resets.At,DateTimeOffset.UtcNow);
             if(Equals(snapshot["state"],"error"))return snapshot;
+            recoverPlan=false;
+            Response planResponse;
+            plans.TryGetValue(usage.Organization,out planResponse);
             var plan=RememberPlan(current,usage.Organization,planResponse);
             if(plan!=null)snapshot["planType"]=plan;
             return snapshot;

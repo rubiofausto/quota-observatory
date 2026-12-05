@@ -1,6 +1,7 @@
 function el(id){return document.getElementById(id);}
 var webview=window.chrome && window.chrome.webview;
 var lanPanel=document.body.classList.contains('lan-panel');
+if (!lanPanel) el('networkScores').hidden=false;
 function localTime(date){return ('0'+date.getHours()).slice(-2)+':'+('0'+date.getMinutes()).slice(-2);}
 function resetTime(win, roundMinute){if(!win || !win.resetsAt)return '—';var seconds=roundMinute?Math.round(win.resetsAt/60)*60:win.resetsAt;var d=new Date(seconds*1000);return (d.toDateString()===new Date().toDateString()?'今天':(d.getMonth()+1)+'/'+d.getDate())+' '+localTime(d)}
 var latest, latestClaude, latestAntigravity;
@@ -122,16 +123,24 @@ var agentCards=defaultAgents.map(function(agent){return document.querySelector('
 var agentOrder=defaultAgents.slice();
 var homeLeftAgent=agentOrder[0];
 var agentOrderKey='quota.agentOrder';
-function arrangeAgentCards() {
-    if (pageAnimating) return;
-    var displayOrder=agentOrder[1]===homeLeftAgent
-        ? [homeLeftAgent,agentOrder[0]].concat(agentOrder.slice(2)) : agentOrder;
+function placeAgentCards(displayOrder) {
+    if (!Array.isArray(displayOrder) || displayOrder.length!==defaultAgents.length ||
+        !displayOrder.every(function(agent,index){
+            return defaultAgents.indexOf(agent)>=0 && displayOrder.indexOf(agent)===index;
+        })) return;
     displayOrder.forEach(function(agent,index){
         var page=cardPages[Math.floor(index/2)];
         var card=agentCards[defaultAgents.indexOf(agent)];
         var slot=page.children[index%2] || null;
         if (card!==slot) page.insertBefore(card,slot);
     });
+}
+function arrangeAgentCards() {
+    if (pageAnimating) return;
+    var displayOrder=agentOrder[1]===homeLeftAgent
+        ? [homeLeftAgent,agentOrder[0]].concat(agentOrder.slice(2)) : agentOrder;
+    placeAgentCards(displayOrder);
+    if (webview) webview.postMessage('agentOrder:'+displayOrder.join(','));
 }
 function rememberAgent(agent) {
     var previousIndex=agentOrder.indexOf(agent);
@@ -150,7 +159,6 @@ if (!lanPanel) try {
             return defaultAgents.indexOf(agent)>=0 && order.indexOf(agent)===index;
         });
         homeLeftAgent=savedAgentOrder.left===agentOrder[1] ? agentOrder[1] : agentOrder[0];
-        arrangeAgentCards();
     }
 } catch(e) {}
 function switchPage(next) {
@@ -185,20 +193,22 @@ function finiteNumber(n){return typeof n === 'number' && isFinite(n);}
 function remaining(w){return w&&finiteNumber(w.usedPercent)&&(!w.resetsAt||w.resetsAt*1000>Date.now())?Math.max(0,Math.min(100,100-w.usedPercent)):null}
 function period(w,fallback){var m=w && w.windowDurationMins;if(!m)return fallback;if(m===10080)return '每周';return m%60===0?(m/60)+' 小时':m+' 分钟'}
 var accountStore = 'quota.accounts.v1';
-var firstAccountBinding = 'quota.firstAccount.key';
-var firstAccountKey = '';
+var backupKey = '';
+var boxBinding = 'quota.box.key';
+var boxKey = '';
 var accounts = [];
 if (!lanPanel) try {
-    firstAccountKey = localStorage.getItem(firstAccountBinding) || '';
+    boxKey = localStorage.getItem(boxBinding) || '';
     var saved = JSON.parse(localStorage.getItem(accountStore));
     if (Array.isArray(saved)) accounts = saved.filter(function(a){return a && a.key;}).slice(0,2);
 } catch (e) {}
 function accountName(key) {
-    if (!firstAccountKey && key) {
-        firstAccountKey = key;
-        try { localStorage.setItem(firstAccountBinding,key); } catch (e) {}
+    if (key === backupKey) return 'backup';
+    if (!boxKey && key) {
+        boxKey = key;
+        try { localStorage.setItem(boxBinding,key); } catch (e) {}
     }
-    return key === firstAccountKey ? '账号 1' : '其他账号';
+    return key === boxKey ? 'BOX' : '';
 }
 function recordAccount(data) {
     if (!data.ok || !data.accountKey || !data.at) return;
@@ -291,7 +301,10 @@ function renderQuotaCard(data, prefix, gauge, color) {
     cardPart(prefix,'left').textContent=short===null?'—':short;
     cardPart(prefix,'unit').textContent=short===null?'':'%';
     cardPart(prefix,'weekly').textContent=weekly===null?'—':weekly+'%';
-    cardPart(prefix,'batteryFill').style.height=(weekly || 0)+'%';
+    var fill=cardPart(prefix,'batteryFill');
+    fill.style.height=(weekly || 0)+'%';
+    if (weekly===null) fill.removeAttribute('data-quota-band');
+    else fill.setAttribute('data-quota-band',weekly>=50?'green':weekly>=25?'yellow':'red');
     cardPart(prefix,'later').title='长周期重置时间：'+resetTime(data.secondary,prefix==='claude');
     var plan=data.planType?data.planType.toUpperCase()+' · ':'';
     var states={offline:'电脑离线',syncing:'同步中',signedOut:'未连接',waiting:'未连接',error:'读取失败',openUsage:'请打开用量页',snapshot:plan+'待更新'};
@@ -355,6 +368,29 @@ function showCheck(id, check, hasExit, pending) {
         (id === 'dns' ? 'DNS' : 'WebRTC UDP') + ' ' + (tone ? check.state : label);
     badge.dataset.tone = tone;
 }
+var purityBands = [[15,'#166534','极度纯净'],[25,'#22c55e','纯净'],[40,'#84cc16','中性'],
+    [50,'#eab308','轻度风险'],[70,'#f97316','中度风险'],[100,'#dc2626','极度风险']];
+var environmentBands = [[30,'#52a447','低风险'],[60,'#dfa143','中等风险'],[100,'#d94343','高风险']];
+function showNetworkScore(id, score, unit, bands, unavailable) {
+    var badge = el(id);
+    var band = Number.isInteger(score) && score >= 0 && bands.find(function(item){return score <= item[0];});
+    var display = band ? score + unit : '—';
+    badge.querySelector('b').textContent = display;
+    badge.toggleAttribute('data-scored',!!band);
+    if (band) {
+        badge.style.setProperty('--level',score+'%');
+        badge.style.setProperty('--band',band[1]);
+    }
+    badge.title = badge.dataset.label + ' · ' + (band ? display + ' · ' + band[2] : unavailable);
+    badge.setAttribute('aria-label',badge.title);
+}
+function renderNetworkScores(message) {
+    if (lanPanel) return;
+    var unavailable = message.state === 'checking' ? '检测中' : message.state === 'offline' ? '电脑离线' : '暂未取得评分';
+    var purityUnavailable = {noExit:'出口 IP 未确认',differentExit:'IPPure 与左侧出口 IP 不同'}[message.purityState] || unavailable;
+    showNetworkScore('purityScore',message.purity,'%',purityBands,purityUnavailable);
+    showNetworkScore('environmentScore',message.environment,'/100',environmentBands,unavailable);
+}
 var observedExit = '';
 var networkRevision = 0;
 var fullCheckRunning = false;
@@ -370,6 +406,7 @@ function renderNetwork(message) {
     var r = message.result || {};
     var pending = message.state === 'checking';
     fullCheckRunning = pending;
+    if (pending || message.state === 'offline') renderNetworkScores(message);
     networkRevision++;
     if (r.ip) observedExit = r.ip.toLowerCase();
     if (!pending) showConnection(message.state === 'offline' ? 'offline' : r.ip ? 'online' : 'uncertain');
@@ -388,11 +425,49 @@ function renderNetwork(message) {
         el('address').classList.toggle('ipv6', (r.ip || '').indexOf(':') !== -1);
         el('geo').textContent = r.geo || (pending ? '等待 Net.Coffee' : message.state === 'offline' ? '电脑离线' : '位置未返回');
     }
+    if (!lanPanel) el('geo').title = el('geo').textContent;
     showCheck('dns',r.dns,!!r.ip,pending);
     showCheck('udp',r.udp,!!r.ip,pending);
 }
+function renderResetForecast(data) {
+    var codexBadge=el('codexResetProbability');
+    if (!codexBadge) return;
+    if (!data.forecasts) {
+        renderForecastBadge(codexBadge,data,'codex');
+        return;
+    }
+    defaultAgents.forEach(function(agent,index){
+        var battery=agentCards[index].querySelector('.battery-metric');
+        var badge=battery.querySelector('.reset-probability');
+        if (!badge) {
+            badge=codexBadge.cloneNode(true);
+            badge.removeAttribute('id');
+            battery.appendChild(badge);
+        }
+        renderForecastBadge(badge,data.forecasts[agent] || {},agent);
+    });
+}
+function renderForecastBadge(badge, data, agent) {
+    var value=data.probability;
+    if (!finiteNumber(value) || value<0 || value>100) value=null;
+    var label=value===null?'—':value+'%';
+    badge.querySelector('b').textContent=label;
+    badge.style.setProperty('--probability',value===null?'0%':label);
+    badge.setAttribute('data-stale',value!==null && data.stale===true?'true':'false');
+    var description='未来 24 小时额外重置概率 '+(value===null?'暂无数据':label)+' · UsageReset';
+    if (agent==='grok') description+=' · Grok Build 预测';
+    if (value!==null && data.at) description+=' · 读取于 '+new Date(data.at).toLocaleString('zh-CN');
+    if (value!==null && data.stale) description+=' · 刷新失败，显示上次数据';
+    badge.title=description;
+    badge.setAttribute('aria-label',description);
+    badge.hidden=false;
+}
 if (webview) webview.addEventListener('message',function(e){
     if(e.data.type === 'network') renderNetwork(e.data);
+    else if (e.data.type === 'networkScores') {
+        if (navigator.onLine) renderNetworkScores(e.data);
+    }
+    else if (e.data.type === 'resetForecast') renderResetForecast(e.data);
     else if (e.data.type === 'claude') renderClaude(e.data);
     else if (e.data.type === 'antigravity') renderAntigravity(e.data);
     else if (e.data.type === 'agentActivity') rememberAgent(e.data.agent);
@@ -400,12 +475,17 @@ if (webview) webview.addEventListener('message',function(e){
 });
 showConnection('checking');
 if (!lanPanel) {
+    arrangeAgentCards();
     if (webview) {
+        renderResetForecast({});
+        var orbToggle=el('showOrb');
+        orbToggle.hidden=false;
+        orbToggle.onclick=function(){webview.postMessage('showOrb:'+agentOrder[0]);};
         el('close').onclick=function(){webview.postMessage('close');};
         webview.postMessage('ready');
     }
     setInterval(watchExit,30000);
     addEventListener('online',function(){ networkRevision++; showConnection('checking'); watchExit(); });
-    addEventListener('offline',function(){ networkRevision++; showConnection('offline'); });
+    addEventListener('offline',function(){ networkRevision++; showConnection('offline'); renderNetworkScores({state:'offline'}); });
 }
 setInterval(function(){if(latest)render(latest)},30000);

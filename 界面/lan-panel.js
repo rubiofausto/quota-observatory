@@ -22,6 +22,12 @@
     viewport.appendChild(pages[1]);
 
     var active = 0, start = null, dragging = false, settling = false, side = 1;
+    var pendingAgentOrder;
+    function applyAgentOrder() {
+        if (start || settling || !pendingAgentOrder) return;
+        placeAgentCards(pendingAgentOrder);
+        pendingAgentOrder = null;
+    }
     function position(page, fraction, animate) {
         page.style.transition = animate ? 'transform 280ms cubic-bezier(.22,.75,.25,1)' : 'none';
         page.style.transform = 'translate3d(' + (fraction * 100) + '%,0,0)';
@@ -36,7 +42,7 @@
     }
     function finish(change) {
         start = null;
-        if (!dragging) return;
+        if (!dragging) { applyAgentOrder(); return; }
         dragging = false;
         settling = true;
         viewport.offsetWidth;
@@ -47,6 +53,7 @@
             pages[1-active].hidden = true;
             pages[0].style.cssText = pages[1].style.cssText = '';
             settling = false;
+            applyAgentOrder();
         }, 290);
     }
     document.addEventListener('touchstart', function(e) {
@@ -90,6 +97,8 @@
             if (xhr.status !== 200) { offline(); return; }
             var data;
             try { data = JSON.parse(xhr.responseText); } catch (e) { offline(); return; }
+            pendingAgentOrder = data.agentOrder;
+            applyAgentOrder();
             render(data);
             renderClaude(data.claude || {});
             renderAntigravity(data.antigravity || {});
