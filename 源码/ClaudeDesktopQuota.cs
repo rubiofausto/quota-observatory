@@ -351,19 +351,23 @@ sealed class ClaudeDesktopQuota
                 accountRevision=revision;
                 accountAt=File.GetLastWriteTimeUtc(config).AddSeconds(-1);
             }
-            if(!started.HasValue)return State("waiting");
-            var since=started.Value>accountAt?started.Value:accountAt;
+            var since=started>accountAt?started.Value:accountAt;
             var entries=new List<CacheEntry>();
-            Response usage=null, resets=null;
+            var savedOrganization=!started.HasValue && Equals(Field(savedPlan,"account"),current)?
+                Field(savedPlan,"organization") as string:null;
+            Response usage=null, resets=null, previousUsage=null;
             var plans=new Dictionary<string,Response>();
             bool ambiguous=false;
-            foreach(var result in ReadResponses(Path.Combine(folder,"Cache","Cache_Data"),since,recoverPlan,entries)) {
+            foreach(var result in ReadResponses(Path.Combine(folder,"Cache","Cache_Data"),
+                savedOrganization==null?since:DateTime.MinValue,recoverPlan,entries)) {
                 var details=Field(result.Data,"cedar_ember") as JsonObject;
                 Response previousPlan;
                 if(PlanType(details)!=null && (!plans.TryGetValue(result.Organization,out previousPlan) || result.At>=previousPlan.At))
                     plans[result.Organization]=result;
-                // Older responses may establish the plan, but only current data can establish the active organization and quota.
-                if(result.At.UtcDateTime<since)continue;
+                if(result.At.UtcDateTime<since) {
+                    if(result.Organization==savedOrganization && (previousUsage==null || result.At>previousUsage.At))previousUsage=result;
+                    continue;
+                }
                 // With multiple possible organizations, wait for an unambiguous current response.
                 if(usage!=null && result.Organization!=usage.Organization)ambiguous=true;
                 if(usage==null || result.At>=usage.At)usage=result;
@@ -371,10 +375,12 @@ sealed class ClaudeDesktopQuota
             }
             observed=entries.ToArray();
             if(ReadAccount(config)!=current)return State("syncing");
-            if(usage==null || ambiguous)return State("openUsage");
-            var grants=resets==null?null:Field(resets.Data,"cedar_ember") as JsonObject;
+            if(usage==null)usage=previousUsage;
+            if(usage==null || ambiguous)return State(started.HasValue?"openUsage":"waiting");
+            var grants=!started.HasValue || resets==null?null:Field(resets.Data,"cedar_ember") as JsonObject;
             var snapshot=Snapshot(usage.Data,grants,usage.At,resets==null?DateTimeOffset.MinValue:resets.At,DateTimeOffset.UtcNow);
             if(Equals(snapshot["state"],"error"))return snapshot;
+            if(!started.HasValue) {snapshot["state"]="waiting";return snapshot;}
             recoverPlan=false;
             Response planResponse;
             plans.TryGetValue(usage.Organization,out planResponse);
@@ -393,7 +399,9 @@ sealed class ClaudeDesktopQuota
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     delegate UIntPtr ZstdDecompress(byte[] output,UIntPtr capacity,byte[] input,UIntPtr length);
     static ZstdDecompress LoadZstd() {
-        var path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"libzstd.dll");
+        // Git for Windows already supplies the decoder on this computer.
+        var git=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var path=Path.Combine(git,"Git","mingw64","bin","libzstd.dll");
         const uint searchDllDirectoryAndSystem=0x900;
         var module=LoadLibraryEx(path,IntPtr.Zero,searchDllDirectoryAndSystem);
         if(module==IntPtr.Zero)return null;

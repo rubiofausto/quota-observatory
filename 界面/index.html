@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN" data-theme="classic"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>余量观测台</title>
-<script>try {if(localStorage.getItem('quota.theme')==='light')document.documentElement.setAttribute('data-theme','light');} catch(e) {}</script>
-<link rel="stylesheet" href="panel.css"><script defer src="desktop-exit.js"></script><script defer src="panel.js"></script></head><body>
+<script>try {var t=localStorage.getItem('quota.theme');if(t==='light'||t==='brutal')document.documentElement.setAttribute('data-theme',t);} catch(e) {}</script>
+<link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="match-schedule.css?v=20261207c"><script defer src="desktop-exit.js"></script><script defer src="quota-display.js"></script><script defer src="panel.js"></script><script defer src="match-schedule.js?v=20261207c"></script></head><body>
 <main>
 <header><div class="mast"><i class="brand" aria-hidden="true"><b></b><b></b><b></b></i><h1>余量观测台</h1>
 <span id="networkIcon" role="img"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 8a16 16 0 0 1 20 0M5.5 12a10.5 10.5 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="20" r="1" fill="currentColor" stroke="none"/><path class="disconnect" d="M3 3l18 18"/></svg></span>
@@ -20,6 +20,9 @@
         <button type="button" class="theme-option" data-theme-option="light" aria-pressed="false">
             <span class="theme-swatches theme-swatches-light" aria-hidden="true"><i></i><i></i><i></i></span><span>浅色</span><span class="theme-check" aria-hidden="true">✓</span>
         </button>
+        <button type="button" class="theme-option" data-theme-option="brutal" aria-pressed="false">
+            <span class="theme-swatches theme-swatches-brutal" aria-hidden="true"><i></i><i></i><i></i></span><span>新粗野主义</span><span class="theme-check" aria-hidden="true">✓</span>
+        </button>
     </div>
 </div>
 <span id="date"></span><time id="clock"></time><button id="showOrb" type="button" hidden>切换为悬浮球</button><button id="close" title="关闭看板" aria-label="关闭看板">×</button></div></header>
@@ -32,12 +35,12 @@
         <b id="weekly">—</b>
     </div>
     <b id="later" title="长周期重置时间">—</b>
-    <div class="reset-probability" id="codexResetProbability" role="img" aria-label="未来 24 小时额外重置概率暂无数据" title="未来 24 小时额外重置概率 · UsageReset" hidden>
-        <i class="probability-ring" aria-hidden="true"><i></i></i><span>重置概率</span><b>—</b>
-    </div>
 </div></div>
+<div class="reset-probability" id="codexResetProbability" role="img" aria-label="未来 24 小时提前重置概率暂无数据" title="未来 24 小时提前重置概率 · UsageReset" hidden><canvas class="meteor-canvas" aria-hidden="true"></canvas><b>—</b></div>
 <aside id="otherAccount" aria-label="副账号上次快照" hidden>
-    <b id="snapshotName"></b>
+ <div class="snapshot-window" id="snapshotWindow">
+  <div class="snapshot-page" id="snapshotPage">
+    <b class="snapshot-name" id="snapshotName"></b>
     <div class="snapshot-metric">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7.5"/><path d="M12 2v4M9 2h6m3 5 1.5-1.5M12 14l3-3"/></svg>
         <strong class="snapshot-meter" id="snapshotShort" role="img"><b></b></strong>
@@ -47,6 +50,8 @@
         <strong class="snapshot-meter" id="snapshotLong" role="img"><b></b></strong>
     </div>
     <div class="snapshot-countdown" title="短周期重置"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="clock-icon"><circle cx="12" cy="12" r="9"/><path d="M12 6.5V12l3.5 2"/></g><path class="check-icon" d="m4 12 5 5 11-12"/></svg><b id="snapshotReset"></b></div>
+  </div>
+ </div>
 </aside>
 <div class="card-foot"><span id="shortLabel">重置</span><b id="soon">—</b></div></article>
 <article class="card claude"><div class="card-head"><h3><span class="asterisk" aria-hidden="true">✳</span>Claude</h3><span class="reset-ticket" id="claudeResetCards" role="img"></span><span class="chip standby" id="claudeStatus">等待客户端</span></div>

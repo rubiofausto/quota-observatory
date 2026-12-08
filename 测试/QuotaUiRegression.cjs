@@ -1,0 +1,208 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const ui = path.resolve(__dirname, '../界面');
+const read = file => fs.readFileSync(path.join(ui, file), 'utf8');
+const panel = read('panel.js');
+const lanPanel = read('lan-panel.js');
+const deviceBattery = read('device-battery.js');
+const matchSchedule = read('match-schedule.js');
+const index = read('index.html');
+const mobile = read('mobile.html');
+const shared = read('quota-display.js');
+assert(index.indexOf('src="quota-display.js"') >= 0);
+assert(index.indexOf('src="quota-display.js"') < index.indexOf('src="panel.js"'));
+assert(mobile.includes('<script src="quota-display.js"></script>'));
+new vm.Script(panel);
+new vm.Script(lanPanel);
+new vm.Script(deviceBattery);
+new vm.Script(matchSchedule);
+for (const block of mobile.matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(block[1]);
+
+function part(source, start, end) {
+    const from = source.indexOf(start);
+    const to = source.indexOf(end, from + start.length);
+    assert(from >= 0 && to > from, start);
+    return source.slice(from, to);
+}
+
+const end = Date.UTC(2026, 0, 2, 12);
+let now = end - 1;
+class Clock extends Date { static now() { return now; } }
+const fiveHour = { windowDurationMins: 300, usedPercent: 89, resetsAt: end / 1000 };
+const week = { windowDurationMins: 10080, usedPercent: 97, resetsAt: end / 1000 + 3600 };
+const estimate = '已重置';
+const dash = '—';
+const noop = () => {};
+
+function createPage() {
+    const elements = new Map();
+    const element = id => {
+        if (!elements.has(id)) elements.set(id, {
+            textContent: dash, style: {}, setAttribute: noop, removeAttribute: noop, getTotalLength: () => 100
+        });
+        return elements.get(id);
+    };
+    const context = vm.createContext({
+        Date: Clock, el: element, lanPanel: false, navigator: { onLine: true },
+        localStorage: { getItem: () => null, setItem: noop },
+        gauges: ['#1', '#2', '#3'].map(color => ({ quotaGauge: { color, value: null } })),
+        draw(gauge, color, value) { gauge.quotaGauge = { color, value }; },
+        showResetCards: noop, finishSnapshotFlip: noop, updateAccountSnapshot: noop,
+        renderNetwork: noop, renderNetworkScores: noop, renderResetForecast: noop, rememberAgent: noop,
+        updateMobileAgentOrder: noop, showSnapshot: noop, showTickets: noop
+    });
+    const run = source => vm.runInContext(source, context);
+    run(shared);
+    return { context, run, text: id => element(id).textContent };
+}
+
+const desktop = createPage();
+let deliver;
+desktop.context.webview = { addEventListener(_, handler) { deliver = data => handler({ data }); } };
+desktop.run([
+    part(panel, 'function localTime(', 'function clock('),
+    part(panel, 'function finiteNumber(', 'function updateAccountSnapshot('),
+    part(panel, 'function updateSnapshot(', 'function showResetCards('),
+    part(panel, 'function renderQuotaDial(', 'function showCheck('),
+    part(panel, "if (webview) webview.addEventListener('message'", "showConnection('checking');")
+].join('\n'));
+
+const reading = (extra = {}) => ({
+    ok: true, at: new Date(now).toISOString(), primary: fiveHour, secondary: week, ...extra
+});
+const active = (key, name, extra = {}) => deliver(reading({ type: 'codex', accountKey: key, accountName: name, ...extra }));
+active('B', 'Beta');
+active('A', 'Alpha');
+for (const type of ['matchSchedule', 'network', 'networkScores', 'resetForecast', 'agentActivity', 'a-new-feature', undefined]) deliver({ type });
+assert.deepEqual([desktop.text('left'), desktop.text('accountAlias')], [11, 'Alpha'], 'Feature refresh overwrote Codex');
+deliver({ type: 'codex', state: 'syncing' });
+assert.deepEqual([desktop.text('left'), desktop.text('accountAlias')], [dash, ''], 'Old account persisted into switch');
+active('B', 'Beta', { primary: { ...fiveHour, usedPercent: 25 } });
+assert.deepEqual([desktop.text('left'), desktop.text('accountAlias')], [75, 'Beta']);
+active('A', 'Alpha', { ok: false, cached: true, state: 'error' });
+assert.deepEqual([desktop.text('left'), desktop.text('accountAlias'), desktop.context.otherAccounts.length], [11, 'Alpha', 1]);
+active('A', 'Alpha', { primary: null, secondary: null });
+assert(desktop.context.accounts.find(account => account.key === 'A').primary, 'Empty response overwrote account snapshot');
+active('A', 'Alpha', { ok: false, cached: true, state: 'error' });
+deliver(reading({ type: 'claude', state: 'waiting', ok: false, cached: true }));
+deliver(reading({ type: 'antigravity', state: 'ready' }));
+
+const phone = createPage();
+phone.run([
+    part(mobile, 'function showMeters(', 'function showSnapshot('),
+    part(mobile, 'function show(data)', 'function showTickets(')
+].join('\n'));
+const mobilePayload = data => ({ ...data, claude: { ...data }, antigravity: { ...data } });
+phone.context.show(mobilePayload(reading({ state: 'ready' })));
+assert.equal(phone.text('claudeShort'), 11);
+
+now = end;
+desktop.context.updateCountdown(now);
+desktop.context.updateClaude();
+phone.context.show(mobilePayload(reading({ cached: true, state: 'waiting' })));
+for (const prefix of ['', 'claude', 'antigravity']) {
+    const id = (plain, capital) => prefix ? prefix + capital : plain;
+    assert.equal(desktop.text(id('left','Left')), 100);
+    assert.equal(desktop.text(id('soon','Soon')), estimate);
+    assert.equal(desktop.text(id('weekly','Weekly')), '3%');
+    assert.equal(phone.text(id('short','Short')), 100);
+    assert.equal(phone.text(id('shortReset','ShortReset')), estimate);
+    assert.equal(phone.text(id('weekly','Weekly')), '3%');
+}
+
+const newWindow = { ...fiveHour, usedPercent: 20, resetsAt: end / 1000 + 7200 };
+active('A', 'Alpha', { primary: newWindow });
+deliver(reading({ type: 'claude', primary: newWindow, state: 'ready' }));
+deliver(reading({ type: 'antigravity', primary: newWindow, state: 'ready' }));
+phone.context.show(mobilePayload(reading({ primary: newWindow, state: 'ready' })));
+for (const prefix of ['', 'claude', 'antigravity']) {
+    const id = (plain, capital) => prefix ? prefix + capital : plain;
+    assert.equal(desktop.text(id('left','Left')), 80);
+    assert.equal(desktop.text(id('soon','Soon')), '2 小时 0 分钟');
+    assert.equal(phone.text(id('short','Short')), 80);
+    assert.equal(phone.text(id('shortReset','ShortReset')), '2h');
+}
+const sameTimeFull = { ...newWindow, usedPercent: 0 };
+assert.equal(desktop.context.QuotaDisplay.shortCountdown(sameTimeFull, false, now), '2 小时 0 分钟');
+assert.equal(phone.context.QuotaDisplay.shortCountdown(sameTimeFull, false, now, true), '2h');
+
+now = end + 3600000;
+desktop.context.updateCountdown(now);
+desktop.context.updateClaude();
+phone.context.show(mobilePayload(reading({ primary: newWindow, state: 'ready' })));
+assert.equal(desktop.text('weekly'), dash);
+assert.equal(desktop.text('later'), '待更新');
+assert.equal(phone.text('weekly'), dash);
+assert.equal(phone.text('reset'), '待更新');
+assert.equal(phone.context.QuotaDisplay.remaining(week, true, now), 3, 'Cached weekly history was lost');
+assert.equal(phone.context.QuotaDisplay.shortRemaining({ ...fiveHour, windowDurationMins: 60 }, true, now), 11);
+assert.equal(phone.context.QuotaDisplay.shortRemaining({ ...fiveHour, resetsAt: null }, true, now), 11);
+
+const snapShortFill = { textContent: '', dataset: {}, style: {} };
+const snapLongFill = { textContent: '', dataset: {}, style: {} };
+const snapResetParent = { toggled: null, classList: { toggle(name, state) { snapResetParent.toggled = [name, state]; } } };
+const snapEls = {
+    snapshotShort: { title: '5 小时剩余', firstElementChild: snapShortFill, getAttribute: () => '', setAttribute: noop },
+    snapshotLong: { title: '每周剩余', firstElementChild: snapLongFill, getAttribute: () => '', setAttribute: noop },
+    snapshotReset: { textContent: '', parentElement: snapResetParent }
+};
+const origEl = desktop.context.el;
+desktop.context.el = id => snapEls[id] || origEl(id);
+desktop.context.updateSnapshot({ primary: fiveHour, secondary: week }, end - 1000);
+assert.deepEqual(snapResetParent.toggled, ['done', false]);
+desktop.context.updateSnapshot({ primary: fiveHour, secondary: week }, end);
+assert.deepEqual(snapResetParent.toggled, ['done', true]);
+assert.equal(snapShortFill.textContent, '100%');
+
+// Legacy iPad Safari JS & CSS compatibility guard
+const babelPath = path.resolve(__dirname, '../源码/tablet-build/node_modules/@babel/standalone');
+if (fs.existsSync(babelPath)) {
+    const Babel = require(babelPath);
+    for (const file of ['quota-display.js', 'panel.js', 'lan-panel.js', 'device-battery.js', 'match-schedule.js']) {
+        const ast = Babel.packages.parser.parse(read(file), { sourceType: 'script' });
+        const checkNode = (node, ancestors) => {
+            if (!node || typeof node !== 'object') return;
+            if (node.type === 'FunctionDeclaration') {
+                const parent = ancestors[ancestors.length - 1];
+                const gp = ancestors[ancestors.length - 2];
+                assert(!(parent && parent.type === 'BlockStatement' && gp && !/Function/.test(gp.type)),
+                    `${file}:L${node.loc.start.line} block-scoped function declaration breaks old iPad Safari strict mode`);
+            }
+            assert(!(node.type === 'VariableDeclaration' && node.kind !== 'var'),
+                `${file}:L${node.loc && node.loc.start.line} uses ${node.kind} (ES6)`);
+            assert(!['ArrowFunctionExpression', 'TemplateLiteral', 'SpreadElement', 'OptionalMemberExpression', 'ClassDeclaration'].includes(node.type),
+                `${file}:L${node.loc && node.loc.start.line} uses ${node.type} (ES6+)`);
+            ancestors.push(node);
+            for (const key of Object.keys(node)) {
+                if (key === 'loc' || key === 'start' || key === 'end') continue;
+                const child = node[key];
+                if (Array.isArray(child)) child.forEach(c => checkNode(c, ancestors));
+                else if (child && typeof child.type === 'string') checkNode(child, ancestors);
+            }
+            ancestors.pop();
+        };
+        checkNode(ast, []);
+    }
+}
+for (const file of ['panel.css', 'device-battery.css', 'match-schedule.css', 'lan-panel.css']) {
+    const css = read(file);
+    assert(!/\bfont\s*:\s*\d*50\b/.test(css), `${file} uses non-100 font-weight in font shorthand`);
+    assert(!/\bfont-weight\s*:\s*\d*50\b/.test(css), `${file} uses non-100 font-weight`);
+    assert(!/color-mix\(/.test(css), `${file} uses color-mix() unsupported on old iPad Safari`);
+    assert(!/:focus-visible\b/.test(css), `${file} uses :focus-visible which drops rule in old Safari`);
+    assert(!/\b(padding|margin)-(inline|block)\s*:/.test(css), `${file} uses logical padding/margin unsupported on old Safari`);
+    assert(!/\bplace-items\s*:/.test(css), `${file} uses place-items unsupported on Safari 10`);
+    assert(!/#[0-9a-fA-F]{8}\b/.test(css), `${file} uses 8-digit hex color unsupported on old Safari`);
+    if (file !== 'panel.css') {
+        assert(!/var\(--/.test(css), `${file} uses CSS custom properties unsupported/unreliable on old iPad Safari`);
+    } else {
+        const themeVars = (css.match(/var\(--[a-zA-Z0-9_-]+/g) || [])
+            .filter(v => !['var(--scale', 'var(--start-y', 'var(--end-y', 'var(--start-tilt', 'var(--end-tilt'].includes(v));
+        assert.equal(themeVars.length, 0, `panel.css still has theme CSS variables: ${themeVars.join(', ')}`);
+    }
+}
+
+console.log('PASS: feature refresh, account switch, read failure, snapshot reset, desktop/iPad and iPhone expiry.');

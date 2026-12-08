@@ -22,7 +22,17 @@ static class DeviceBattery
     static readonly Regex NodeAddress=new Regex(@"(?:DEV_|BLUETOOTHDEVICE_)([0-9A-F]{12})(?![0-9A-F])",
         RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
 
-    public static async Task<List<DeviceBatteryRow>> Read() {
+    static readonly object ReadLock=new object();
+    static Task<List<DeviceBatteryRow>> pendingRead;
+
+    public static Task<List<DeviceBatteryRow>> Read() {
+        lock(ReadLock) {
+            if(pendingRead==null || pendingRead.IsCompleted)pendingRead=ReadConnected();
+            return pendingRead;
+        }
+    }
+
+    static async Task<List<DeviceBatteryRow>> ReadConnected() {
         var rows=await Task.WhenAll(ReadBluetooth(),Task.Run((Func<List<DeviceBatteryRow>>)UsbDeviceBattery.Read));
         rows[0].AddRange(rows[1]);
         rows[0].Sort((a,b)=>StringComparer.CurrentCultureIgnoreCase.Compare(a.name,b.name));

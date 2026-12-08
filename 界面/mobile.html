@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="/app-icon.png">
 <title>余量观测台</title>
-<script>try {if(localStorage.getItem('quota.theme')==='light')document.documentElement.setAttribute('data-theme','light');} catch(e) {}</script>
+<script>try {var t=localStorage.getItem('quota.theme');if(t==='light'||t==='brutal')document.documentElement.setAttribute('data-theme',t);} catch(e) {}</script>
 <style>
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; background: #000; }
@@ -85,7 +85,7 @@ h2 { margin: 0; font-size: 20px; color: white; }
 }
 #mobileThemeButton[aria-expanded=true] > span { background:var(--picker-active); border-color:var(--picker-active-line); }
 .phone-theme-menu {
-    position:absolute; bottom:36px; right:7px; width:252px; padding:4px; display:flex;
+    position:absolute; bottom:36px; right:7px; width:302px; max-width:calc(100vw - 14px); padding:4px; display:flex;
     background:var(--picker-bg); border:1px solid var(--picker-line); border-radius:9px;
     box-shadow:0 8px 22px rgba(0,0,0,.33);
 }
@@ -100,6 +100,7 @@ h2 { margin: 0; font-size: 20px; color: white; }
 .phone-theme-menu .swatch { flex:0 0 27px; height:15px; margin-right:6px; border:1px solid #8ca2aa; border-radius:4px; }
 .phone-theme-menu .classic { background:linear-gradient(90deg,#070909 33%,#7eeaff 33% 66%,#ffbc94 66%); }
 .phone-theme-menu .light { background:linear-gradient(90deg,#edf1f3 33%,#b4dce7 33% 66%,#cf866e 66%); }
+.phone-theme-menu .brutal { background:linear-gradient(90deg,#fffdf5 33%,#ffe14d 33% 66%,#ff6b6b 66%); border-color:#111111; }
 .phone-theme-menu .check { margin-left:auto; color:var(--picker-check); visibility:hidden; }
 .phone-theme-menu button[aria-pressed=true] .check { visibility:visible; }
 
@@ -134,6 +135,36 @@ html[data-theme=light], [data-theme=light] body { background:#eef2f5; color:#1e2
     --picker-text:#4e626c; --picker-line:#bbc8cf; --picker-bg:#fff; --picker-ink:#1e2a31;
     --picker-active:#dceef4; --picker-active-line:#8ab9c7; --picker-check:#116a63;
 }
+html[data-theme=brutal], [data-theme=brutal] body { background:#fffdf5; color:#111111; }
+[data-theme=brutal] .card { background:#fff9db; color:#111111; border:2px solid #111111; border-radius:8px; box-shadow:3px 3px 0 #111111; }
+[data-theme=brutal] .claude { background:#ffeceb; color:#ff4757; border-color:#111111; }
+[data-theme=brutal] .antigravity { background:#eaf6ff; color:#0284c7; border-color:#111111; }
+[data-theme=brutal] .grok { background:#e9fff3; color:#059669; border-color:#111111; }
+[data-theme=brutal] h2, [data-theme=brutal] #weekly, [data-theme=brutal] #claudeWeekly,
+[data-theme=brutal] #antigravityWeekly, [data-theme=brutal] .future-weekly { color:#111111; text-shadow:none; font-weight:800; }
+[data-theme=brutal] .logo, [data-theme=brutal] #alias { color:#111111; }
+[data-theme=brutal] .star { color:#ff4757; }
+[data-theme=brutal] .badge { border:1.5px solid #111111; background:#ffe14d; color:#111111; font-weight:700; }
+[data-theme=brutal] .claude .badge { border-color:#111111; background:#ff6b6b; color:#ffffff; }
+[data-theme=brutal] .antigravity .badge { border-color:#111111; background:#38bdf8; color:#111111; }
+[data-theme=brutal] .grok .badge { border-color:#111111; background:#34d399; color:#111111; }
+[data-theme=brutal] .track { stroke:#dfd8be; }
+[data-theme=brutal] .claude .track { stroke:#f2c8c8; }
+[data-theme=brutal] .card .battery { background:#ffffff; border:2px solid #111111; box-shadow:2px 2px 0 #111111; }
+[data-theme=brutal] .card .battery:before { background:#111111; }
+[data-theme=brutal] #fill { background:#34d399; }
+[data-theme=brutal] #claudeFill { background:#ffe14d; }
+[data-theme=brutal] #antigravityFill { background:#38bdf8; }
+[data-theme=brutal] #reset, [data-theme=brutal] #claudeReset,
+[data-theme=brutal] #antigravityReset, [data-theme=brutal] .future-reset { color:#222222; font-weight:700; }
+[data-theme=brutal] .page-dots button:after { background:#d6d0bc; border:1px solid #111111; }
+[data-theme=brutal] .page-dots button[aria-pressed=true]:after { background:#ffe14d; border-color:#111111; }
+[data-theme=brutal] .phone-palette {
+    --picker-text:#111111; --picker-line:#111111; --picker-bg:#fffdf5; --picker-ink:#111111;
+    --picker-active:#ffe14d; --picker-active-line:#111111; --picker-check:#111111;
+}
+[data-theme=brutal] .phone-theme-menu { border-width:2px; box-shadow:4px 4px 0 #111111; }
+[data-theme=brutal] #mobileThemeButton > span { border-width:1.5px; background:#ffe14d; box-shadow:2px 2px 0 #111111; }
 @media (orientation: landscape) {
     main { min-height: 165px; }
     #mobileViewport { touch-action: pan-y pinch-zoom; }
@@ -164,6 +195,11 @@ html[data-theme=light], [data-theme=light] body { background:#eef2f5; color:#1e2
     [data-theme=light] .phone-snapshot-reset { border-color:#c7dbe2; }
     [data-theme=light] .phone-snapshot-meter { background:#e0ebee; border-color:#91aab3; color:#1e2a31; }
     [data-theme=light] .phone-snapshot-meter i { background:#afdbe5; }
+    [data-theme=brutal] #mobileSnapshot:not([hidden]) { background:#ffffff; border:1.5px solid #111111; color:#111111; box-shadow:2px 2px 0 #111111; }
+    [data-theme=brutal] #mobileSnapshotName, [data-theme=brutal] .phone-snapshot-reset { color:#111111; font-weight:700; }
+    [data-theme=brutal] .phone-snapshot-reset { border-color:#111111; }
+    [data-theme=brutal] .phone-snapshot-meter { background:#f3f1e7; border-color:#111111; color:#111111; }
+    [data-theme=brutal] .phone-snapshot-meter i { background:#ffe14d; }
 }
 @media (orientation: landscape) and (max-width: 568px) and (min-height: 220px) and (max-height: 279px) {
     #mobileSnapshot:not([hidden]) { bottom:4px; min-height:20px; padding-top:1px; padding-bottom:1px; }
@@ -228,6 +264,7 @@ html[data-theme=light], [data-theme=light] body { background:#eef2f5; color:#1e2
       <path class="track" d="M35 144 A78 78 0 1 1 145 144"/>
       <path id="antigravityArc" class="charge" d="M35 144 A78 78 0 1 1 145 144" visibility="hidden"/>
       <text x="90" y="100" text-anchor="middle" dominant-baseline="middle"><tspan id="antigravityShort">—</tspan><tspan class="unit" id="antigravityUnit"></tspan></text>
+      <text x="90" y="135" text-anchor="middle" class="short-reset" id="antigravityShortReset" style="display:none"></text>
     </svg>
     <div class="side" aria-label="Gemini 周额度和重置倒计时">
       <div class="battery"><div class="cell"><i id="antigravityFill"></i></div><b id="antigravityWeekly">—</b></div>
@@ -250,9 +287,11 @@ html[data-theme=light], [data-theme=light] body { background:#eef2f5; color:#1e2
   <div class="phone-theme-menu" id="mobileThemeMenu" role="group" aria-label="主题" hidden>
     <button type="button" data-theme-option="classic" aria-pressed="true"><span class="swatch classic" aria-hidden="true"></span>经典黑<span class="check" aria-hidden="true">✓</span></button>
     <button type="button" data-theme-option="light" aria-pressed="false"><span class="swatch light" aria-hidden="true"></span>浅色<span class="check" aria-hidden="true">✓</span></button>
+    <button type="button" data-theme-option="brutal" aria-pressed="false"><span class="swatch brutal" aria-hidden="true"></span>新粗野<span class="check" aria-hidden="true">✓</span></button>
   </div>
 </aside>
 </main>
+<script src="quota-display.js"></script>
 <script>
 function el(id) { return document.getElementById(id); }
 (function () {
@@ -383,38 +422,19 @@ var updateMobileAgentOrder = (function () {
         applyAgentOrder();
     };
 })();
-function remaining(win) {
-    if (!win || typeof win.usedPercent !== 'number' || (win.resetsAt && win.resetsAt * 1000 <= Date.now())) return null;
-    return Math.max(0, Math.min(100, 100 - win.usedPercent));
-}
-function countdown(win) {
-    if (!win || !win.resetsAt) return '—';
-    var seconds = win.resetsAt - Date.now() / 1000;
-    if (seconds <= 0) return '待更新';
-    var hours = Math.floor(seconds / 3600);
-    var days = Math.floor(hours / 24);
-    return (days ? days+'天' : '') + (hours ? hours%24+'小时' : Math.ceil(seconds/60)+'分钟');
-}
-function shortCountdown(win) {
-    if (!win || !win.resetsAt)
-        return win && win.windowDurationMins === 300 && win.usedPercent === 0 ? '5h' : '—';
-    var seconds = win.resetsAt - Date.now() / 1000;
-    if (seconds <= 0) return '待更新';
-    if (seconds < 60) return '<1m';
-    var minutes = Math.ceil(seconds / 60), hours = Math.floor(minutes / 60);
-    return (hours ? hours+'h' : '') + (minutes%60 || !hours ? minutes%60+'m' : '');
-}
 function showMeters(data, prefix) {
     function part(id) { return el(prefix ? prefix+id.charAt(0).toUpperCase()+id.slice(1) : id); }
     var arc = part('arc'), arcLength = arc.getTotalLength();
-    var short = remaining(data.primary), weekly = remaining(data.secondary);
+    var now=Date.now();
+    var short=QuotaDisplay.shortRemaining(data.primary,data.cached,now);
+    var weekly=QuotaDisplay.remaining(data.secondary,data.cached,now);
     part('short').textContent = short === null ? '—' : prefix ? Math.round(short) : short;
     part('unit').textContent = short === null ? '' : '%';
     arc.setAttribute('stroke-dasharray', arcLength*(short || 0)/100+' '+arcLength);
     arc.setAttribute('visibility', short > 0 ? 'visible' : 'hidden');
     part('fill').style.height = (weekly || 0)+'%';
     part('weekly').textContent = weekly === null ? '—' : (prefix ? Math.round(weekly) : weekly)+'%';
-    part('reset').textContent = data.secondary && !data.secondary.resetsAt && data.secondary.resetLabel || countdown(data.secondary);
+    part('reset').textContent=QuotaDisplay.longCountdown(data.secondary,data.cached,now);
 }
 function showSnapshot(snapshot) {
     var panel = el('mobileSnapshot');
@@ -425,8 +445,7 @@ function showSnapshot(snapshot) {
     var seen = new Date(snapshot.at);
     panel.title = name + ' · 上次记录' + (isNaN(seen.getTime()) ? '' : ' ' + seen.toLocaleString());
     var reset = snapshot.primary && snapshot.primary.resetsAt;
-    var seconds = reset ? reset - Date.now()/1000 : null;
-    var resetReached = seconds !== null && seconds <= 0;
+    var now=Date.now();
     function meter(id, label, value) {
         var element = el(id), text = value === null ? '—' : value+'%';
         element.title = label+'剩余 '+text;
@@ -434,36 +453,39 @@ function showSnapshot(snapshot) {
         element.firstElementChild.style.width = (value || 0)+'%';
         element.lastElementChild.textContent = text;
     }
-    meter('mobileSnapshotShort','短期',resetReached ? 100 : remaining(snapshot.primary));
-    meter('mobileSnapshotLong','长期',remaining(snapshot.secondary));
-    var minutes = Math.ceil(seconds/60), hours = Math.floor(minutes/60);
-    el('mobileSnapshotReset').textContent = seconds === null ? '未知' : resetReached ? '已重置' :
-        (hours ? hours+'小时' : '') + (minutes%60 || !hours ? minutes%60+'分' : '');
+    meter('mobileSnapshotShort','短期',QuotaDisplay.shortRemaining(snapshot.primary,false,now));
+    meter('mobileSnapshotLong','长期',QuotaDisplay.remaining(snapshot.secondary,false,now));
+    el('mobileSnapshotReset').textContent=reset?QuotaDisplay.shortCountdown(snapshot.primary,false,now,true):'未知';
 }
 function show(data) {
+    var now=Date.now();
     updateMobileAgentOrder(data.agentOrder);
     showMeters(data,'');
-    el('shortReset').textContent = shortCountdown(data.primary);
+    el('shortReset').textContent = QuotaDisplay.shortCountdown(data.primary,data.cached,now,true);
     showSnapshot(data.snapshot);
     var c = data.claude || {};
+    if (c.state==='ready' && Date.now()-new Date(c.at).getTime()>300000) c.cached=true;
     showMeters(c,'claude');
-    el('claudeShortReset').textContent = shortCountdown(c.primary);
+    el('claudeShortReset').textContent = QuotaDisplay.shortCountdown(c.primary,c.cached,now,true);
     var ag = data.antigravity || {};
-    var primary = ag.weeklyOnly && remaining(ag.secondary) !== null ? {usedPercent:0} : ag.primary;
-    showMeters({primary:primary,secondary:ag.secondary},'antigravity');
+    var primary = ag.weeklyOnly && QuotaDisplay.remaining(ag.secondary,ag.cached,now) !== null ? {usedPercent:0} : ag.primary;
+    showMeters({primary:primary,secondary:ag.secondary,cached:ag.cached},'antigravity');
+    var agShortReset=el('antigravityShortReset');
+    agShortReset.textContent=QuotaDisplay.shortCountdown(ag.primary,ag.cached,now,true);
+    agShortReset.style.display=agShortReset.textContent==='—'?'none':'';
     var plan = ag.planType ? ag.planType+' · ' : '';
-    el('antigravityStatus').textContent = data.state === 'offline' ? '电脑离线' : ag.state === 'ready' ? plan+'已连接' :
+    el('antigravityStatus').textContent = data.state === 'offline' ? '电脑离线' : ag.cached ? (ag.state === 'waiting' ? '未连接 · 缓存' : '上次记录') : ag.state === 'ready' ? plan+'已连接' :
         ag.state === 'snapshot' ? plan+'待更新' : '未连接';
     var claudePlan = c.planType ? c.planType+' · ' : '';
     var claudeStates = {syncing:'同步中',signedOut:'未连接',waiting:'未连接',openUsage:'请打开用量页',error:'读取失败'};
-    el('claudeStatus').textContent = data.state === 'offline' ? '电脑离线' : claudeStates[c.state] ||
+    el('claudeStatus').textContent = data.state === 'offline' ? '电脑离线' : c.cached ? '上次记录' : claudeStates[c.state] ||
         (c.at ? claudePlan+(c.state === 'ready' && Date.now()-new Date(c.at).getTime()<=300000 ? '已连接' : '待更新') : '等待客户端');
     el('alias').textContent = data.displayName || '';
     showTickets('tickets',data.resetCardCount);
     var expires = c.resetCardExpiries && c.resetCardExpiries.filter(function(at){return at*1000>Date.now();});
     showTickets('claudeTickets',expires ? expires.length : c.resetCardCount);
     var status = {syncing:'同步中',signedOut:'未登录',error:'读取失败',offline:'电脑离线'};
-    el('status').textContent = status[data.state] || (data.at ? (data.planType ? data.planType.toUpperCase()+' · ' : '')+'已连接' : '等待数据');
+    el('status').textContent = data.cached ? '上次记录' : status[data.state] || (data.at ? (data.planType ? data.planType.toUpperCase()+' · ' : '')+'已连接' : '等待数据');
 }
 function showTickets(id,count) {
     var tickets = el(id);

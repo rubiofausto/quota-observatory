@@ -99,21 +99,25 @@ static class AntigravityQuota
                     var before=Query(port,token,"GetUserStatus","{}");
                     var account=Field(Field(before,"userStatus") as JsonObject,"email") as string;
                     if(String.IsNullOrWhiteSpace(account)) {
-                        missing["state"]="signedOut";continue;
+                        missing["state"]="signedOut";return missing;
                     }
-                    var summary=Query(port,token,"RetrieveUserQuotaSummary","{\"forceRefresh\":true}");
+                    JsonObject summary=null;
+                    try {summary=Query(port,token,"RetrieveUserQuotaSummary","{\"forceRefresh\":true}");}
+                    catch(WebException e) {if(e.Response!=null)e.Response.Dispose();}
                     var status=Query(port,token,"GetUserStatus","{}");
                     if(!String.Equals(account,Field(Field(status,"userStatus") as JsonObject,"email") as string,
                         StringComparison.OrdinalIgnoreCase)) {
-                        missing["state"]="syncing";continue;
+                        missing["state"]="syncing";return missing;
                     }
-                    missing["state"]="error";
-                    var quota=GeminiLimits(summary,status);
-                    if(quota!=null)return quota;
+                    var quota=GeminiLimits(summary,status)??missing;
+                    if(quota==missing)quota["state"]="error";
+                    quota["cacheScope"]=CodexQuota.AccountKey(account.Trim().ToLowerInvariant());
+                    return quota;
                 }
             } catch(WebException e) {
                 var response=e.Response as HttpWebResponse;
                 using(response)missing["state"]=response!=null && response.StatusCode==HttpStatusCode.Unauthorized?"signedOut":"error";
+                return missing;
             } catch(ArgumentException) {} catch(InvalidOperationException) {} catch(IOException) {}
               catch(UnauthorizedAccessException) {} catch(System.ComponentModel.Win32Exception) {}
         }

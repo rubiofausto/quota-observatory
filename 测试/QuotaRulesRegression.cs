@@ -1,0 +1,82 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using Map = System.Collections.Generic.Dictionary<string,object>;
+
+static class QuotaRulesRegression
+{
+    static readonly DateTimeOffset Now=new DateTimeOffset(2026,1,2,12,0,0,TimeSpan.Zero);
+    static void Check(bool result,string message) {
+        if(!result)throw new Exception(message);
+    }
+    static Map Window(int used,int duration,long reset) {
+        return new Map{{"usedPercent",used},{"windowDurationMins",duration},{"resetsAt",reset}};
+    }
+    static Map Quota(string name,int used,DateTimeOffset at) {
+        return new Map{{"ok",true},{"at",at.ToString("o")},{"accountName",name},
+            {"primary",Window(used,300,Now.AddHours(1).ToUnixTimeSeconds())}};
+    }
+    static Map State(string state) {return new Map{{"state",state}};}
+    static bool Cached(Map result) {return result.ContainsKey("cached") && Equals(result["cached"],true);}
+    static int Used(Map result) {return Convert.ToInt32(((Map)result["primary"])["usedPercent"]);}
+
+    static void Main(string[] args) {
+        var app=Assembly.LoadFrom(args[0]);
+        var work=args[1];
+        var cacheType=app.GetType("QuotaCache",true);
+        const BindingFlags member=BindingFlags.Instance|BindingFlags.NonPublic;
+        var constructor=cacheType.GetConstructor(member,null,new[]{typeof(string)},null);
+        var resolve=cacheType.GetMethod("Resolve",member);
+        Func<string,object> cache=name=>constructor.Invoke(new object[]{Path.Combine(work,name)});
+        Func<object,Map,string,Map> read=(store,data,owner)=>(Map)resolve.Invoke(store,new object[]{data,owner});
+        var current=cache("accounts.json");
+        Check(!Cached(read(current,Quota("Alpha",85,Now),"A")), "Fresh A must stay live");
+        Check(!read(current,State("syncing"),"B").ContainsKey("primary"), "A appeared while switching to B");
+        Check(!read(current,State("error"),"B").ContainsKey("primary"), "Unknown B received A's cache");
+        Check(!read(current,State("error"),null).ContainsKey("primary"), "Unverified account received a cache");
+        Check(!Cached(read(current,Quota("Beta",31,Now),"B")), "Fresh B must stay live");
+        var reopened=cache("accounts.json");
+        var alpha=read(reopened,State("error"),"A");
+        var beta=read(reopened,State("error"),"B");
+        Check(Cached(alpha) && Used(alpha)==85 && Equals(alpha["accountName"],"Alpha"), "A's quota/name did not survive restart");
+        Check(Cached(beta) && Used(beta)==31 && Equals(beta["accountName"],"Beta"), "B's quota/name did not survive restart");
+        Check(!read(reopened,State("signedOut"),"A").ContainsKey("primary"), "Logout leaked A's cache");
+        Check(!read(reopened,State("error"),null).ContainsKey("primary"), "Failed account identification leaked a cache");
+        var noWindows=new Map{{"ok",true},{"at",Now.AddMinutes(1).ToString("o")}};
+        var recovered=read(reopened,noWindows,"A");
+        Check(Cached(recovered) && !recovered.ContainsKey("ok") && Used(recovered)==85,"Empty success replaced A's cache");
+        Check(Used(read(reopened,Quota("Alpha",101,Now.AddMinutes(2)),"A"))==85,"Invalid percentage replaced a cache");
+        Check(Used(read(reopened,Quota("Alpha",70,Now.AddMinutes(-1)),"A"))==85,"Out-of-order read replaced a cache");
+        Check(Used(read(reopened,Quota("Alpha",70,Now.AddMinutes(1)),"A"))==70,"New reading did not supersede an old cache");
+        Check(!read(reopened,State("error"),"C").ContainsKey("primary"),"New account acquired another account's reading");
+
+        var legacyRecord="{\"scope\":\"A\",\"at\":\"2026-01-02T12:00:00Z\",\"primary\":{\"usedPercent\":47}}";
+        File.WriteAllText(Path.Combine(work,"legacy-account.json"),legacyRecord);
+        Check(Used(read(cache("legacy-account.json"),State("error"),"A"))==47,"Legacy stable account's reading was lost");
+        File.WriteAllText(Path.Combine(work,"legacy-file.json"),legacyRecord.Replace("\"A\"","\"123456:1234\""));
+        Check(!read(cache("legacy-file.json"),State("error"),"A").ContainsKey("primary"),"A file stamp acquired account ownership");
+
+        var codex=app.GetType("CodexQuota",true);
+        var authKey=codex.GetMethod("ReadAuthAccountKey",BindingFlags.Static|BindingFlags.NonPublic);
+        var auth=Path.Combine(work,"sample-auth.json");
+        Func<string> key=()=>(string)authKey.Invoke(null,new object[]{auth});
+        File.WriteAllText(auth,"{\"tokens\":{\"account_id\":\"fixture-A\"}}");
+        var first=key();
+        File.WriteAllText(auth,"{\"tokens\":{\"account_id\":\"fixture-A\",\"access_token\":\"different fixture contents\"}}");
+        Check(first!=null && key()==first,"Same account changes when its authentication file is refreshed");
+        File.WriteAllText(auth,"{\"tokens\":{\"account_id\":\"fixture-B\"}}");
+        Check(key()!=null && key()!=first,"Changing accounts did not change the owner");
+        File.WriteAllText(auth,"{");
+        Check(key()==null,"An incomplete authentication file produced an owner");
+
+        var orb=app.GetType("FloatingQuotaWindow",true).GetMethod("ReadRemaining",BindingFlags.Static|BindingFlags.NonPublic);
+        Func<Map,DateTimeOffset,double?> remaining=(quota,now)=>(double?)orb.Invoke(null,new object[]{quota,now});
+        var cached=new Map{{"primary",Window(89,300,Now.ToUnixTimeSeconds())},{"cached",true}};
+        Check(remaining(cached,Now.AddSeconds(-1))==11,"Floating dial lost the last good reading before reset");
+        Check(remaining(cached,Now)==100,"Floating dial did not reach 100 at five-hour reset");
+        cached["primary"]=Window(89,60,Now.ToUnixTimeSeconds());
+        Check(remaining(cached,Now)==null,"A non-five-hour window was treated as five-hour quota");
+        Console.WriteLine("PASS: account changes, cache fallback, legacy migration, and floating dial expiry.");
+    }
+}

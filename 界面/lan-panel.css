@@ -1,4 +1,6 @@
-.lan-panel { display: block; position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; -webkit-text-size-adjust: 100%; }
+.lan-panel { display: block; position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; -webkit-text-size-adjust: 100%; background: #000000; color: #ffffff; }
+[data-theme="light"] .lan-panel { background: #eef2f5; color: #1e2a31; }
+[data-theme="brutal"] .lan-panel { background: #fffdf5; color: #111111; }
 .lan-panel main { position: absolute; top: 0; left: 0; transform-origin: top left; -webkit-transform-origin: top left; }
 .lan-panel .cards { overflow: hidden; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-gap: 14px; }
 .lan-panel .page-window { position: relative; flex: 1 1 0px; min-height: 0; margin-top: 12px; overflow: hidden; }
@@ -53,4 +55,73 @@
     .lan-panel .battery-metric { flex-direction: column; margin-left: 8px; }
     .lan-panel .battery-metric > b { margin-top: 12px; }
     .lan-panel .reset-ticket i + i { margin-left: 5px; }
+}
+
+.lan-panel .reset-probability:not([hidden]) { gap: 0; }
+
+body.tablet-tabs header.has-inline-tabs { gap: 0; }
+body.tablet-tabs header.has-inline-tabs .mast { gap: 0; }
+body.tablet-tabs header.has-inline-tabs .tools { gap: 0; }
+body.tablet-tabs header.has-inline-tabs .mast #networkIcon { margin-left: 10px; }
+body.tablet-tabs header.has-inline-tabs .tools > * + * { margin-left: 10px; }
+body.tablet-tabs header.has-inline-tabs .desktop-page-tabs { gap: 0; }
+body.tablet-tabs header.has-inline-tabs .desktop-page-tabs button { gap: 0; touch-action: manipulation; }
+body.tablet-tabs header.has-inline-tabs .desktop-page-tabs button + button { margin-left: 4px; }
+body.tablet-tabs header.has-inline-tabs .desktop-page-tabs .desktop-tab-label { margin-left: 6px; }
+.tablet-tabs #desktopQuotaPage:not([hidden]) { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+.tablet-tabs #close[hidden] { display: none; }
+.tablet-tabs .network-scores { gap: 0; }
+.tablet-tabs .network-scores > * + * { margin-left: 9px; }
+.tablet-tabs .route { grid-template-columns: minmax(0,1fr) auto auto; }
+.tablet-tabs .route .place { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tablet-tabs #deviceBatteryPage, .tablet-tabs #matchSchedulePage { -webkit-overflow-scrolling: touch; }
+.tablet-tabs #matchSchedulePage .match-shell { gap: 0; }
+.tablet-tabs #matchSchedulePage .match-shell > * + * { margin-top: 18px; }
+.tablet-tabs #matchSchedulePage .match-toolbar { gap: 0; }
+.tablet-tabs #matchSchedulePage .match-filters { gap: 0; }
+.tablet-tabs #matchSchedulePage .match-filter-btn + .match-filter-btn { margin-left: 4px; }
+.tablet-tabs #matchSchedulePage .match-toolbar-right { gap: 0; }
+.tablet-tabs #matchSchedulePage .match-toolbar-right > * + * { margin-left: 8px; }
+.tablet-tabs #matchSchedulePage .match-follow-btn { gap: 0; }
+.tablet-tabs #matchSchedulePage .match-follow-btn > * + * { margin-left: 6px; }
+.tablet-tabs #matchSchedulePage .match-section-head { gap: 0; }
+.tablet-tabs #matchSchedulePage .match-section-head h3 { gap: 0; }
+.tablet-tabs #matchSchedulePage .match-section-head h3 > * + * { margin-left: 9px; }
+.tablet-tabs #matchSchedulePage .match-card { gap: 0; }
+.tablet-tabs #matchSchedulePage .match-card > * + * { margin-top: 14px; }
+.tablet-tabs #matchSchedulePage .match-card-meta { gap: 0; }
+.tablet-tabs #matchSchedulePage .match-meta-left { gap: 0; }
+.tablet-tabs #matchSchedulePage .match-meta-left > * + * { margin-left: 8px; }
+.tablet-tabs #matchSchedulePage .match-live-dot::before { top: -3px; right: -3px; bottom: -3px; left: -3px; }
+.tablet-tabs #matchSchedulePage .match-timeline { gap: 0; }
+.tablet-tabs #matchSchedulePage .match-timeline > * + * { margin-top: 14px; }
+.tablet-tabs #matchSchedulePage .match-day-group { gap: 0; }
+.tablet-tabs #matchSchedulePage .match-day-group > * + * { margin-top: 8px; }
+.tablet-tabs #matchSchedulePage .match-day-head { gap: 0; }
+.tablet-tabs #matchSchedulePage .match-day-head > * + * { margin-left: 10px; }
+.tablet-tabs #matchSchedulePage .match-side { gap: 0; }
+.tablet-tabs #matchSchedulePage .match-left > * + * { margin-left: 10px; }
+.tablet-tabs #matchSchedulePage .match-right > * + * { margin-right: 10px; }
+.tablet-tabs #matchSchedulePage .match-team-name { gap: 0; }
+.tablet-tabs #matchSchedulePage .match-team-name > * + * { margin-left: 6px; }
+
+@supports not (display: grid) {
+    .tablet-tabs .device-battery-grid:not([hidden]) { display: flex; flex-wrap: wrap; margin-right: -16px; }
+    .tablet-tabs .device-battery-card { width: calc(33.33% - 16px); margin: 0 16px 16px 0; }
+    .tablet-tabs .device-battery-grid[data-device-count="2"] .device-battery-card { width: calc(50% - 16px); }
+    .tablet-tabs .device-battery-card:only-child { width: calc(100% - 16px); display: flex; }
+    .tablet-tabs .device-battery-art { display: block; height: 202px; }
+    .tablet-tabs .device-battery-card:only-child .device-battery-art { flex: 1; height: 262px; }
+    .tablet-tabs .device-battery-detail { display: block; }
+    .tablet-tabs .device-battery-reading { display: flex; align-items: center; justify-content: space-between; }
+    .tablet-tabs #matchSchedulePage ul { display: block; }
+    .tablet-tabs #matchSchedulePage li + li { margin-top: 10px; }
+    .tablet-tabs #matchSchedulePage .match-matchup,
+    .tablet-tabs #matchSchedulePage .match-row { display: flex; align-items: center; justify-content: space-between; }
+    .tablet-tabs #matchSchedulePage .match-row-tag { flex: 0 0 136px; margin-right: 12px; }
+    .tablet-tabs #matchSchedulePage .match-center-row { flex: 0 0 96px; margin: 0 12px; }
+    .tablet-tabs #matchSchedulePage .match-row-sport { flex: 0 0 76px; margin-left: 12px; }
+    .tablet-tabs #matchSchedulePage .match-side { flex: 1 1 0; min-width: 0; }
+    .tablet-tabs #matchSchedulePage .match-center { margin: 0 18px; display: flex; flex-direction: column; align-items: center; }
+    .tablet-tabs #matchSchedulePage .match-team-crest { display: flex; align-items: center; justify-content: center; }
 }

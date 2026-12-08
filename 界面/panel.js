@@ -1,52 +1,31 @@
 function el(id){return document.getElementById(id);}
 var webview=window.chrome && window.chrome.webview;
 var lanPanel=document.body.classList.contains('lan-panel');
-if (!lanPanel) el('networkScores').hidden=false;
+if (!lanPanel || document.body.classList.contains('tablet-tabs')) el('networkScores').hidden=false;
 function localTime(date){return ('0'+date.getHours()).slice(-2)+':'+('0'+date.getMinutes()).slice(-2);}
-function resetTime(win, roundMinute){if(!win || !win.resetsAt)return '—';var seconds=roundMinute?Math.round(win.resetsAt/60)*60:win.resetsAt;var d=new Date(seconds*1000);return (d.toDateString()===new Date().toDateString()?'今天':(d.getMonth()+1)+'/'+d.getDate())+' '+localTime(d)}
+function resetTime(win, showDate){if(!win || !win.resetsAt)return '—';var d=new Date(win.resetsAt*1000);return (!showDate && d.toDateString()===new Date().toDateString()?'今天':(d.getMonth()+1)+'/'+d.getDate())+' '+localTime(d)}
 var latest, latestClaude, latestAntigravity, latestGrok;
-function longCountdown(win, now) {
-    if (!win || !finiteNumber(win.resetsAt) || win.resetsAt <= 0) return '—';
-    var seconds = win.resetsAt - now / 1000;
-    if (seconds <= 0) return '等待额度更新';
-    var hours = Math.floor(seconds / 3600);
-    var days = Math.floor(hours / 24);
-    var time = hours ? (hours % 24)+'小时' : Math.ceil(seconds / 60)+'分钟';
-    return (days ? days+'天' : '')+time;
-}
-function shortCountdown(window, now, preferReset) {
-    var reset = window && window.resetsAt;
-    var seconds = reset - now / 1000;
-    var label = '—';
-    if (window && window.windowDurationMins === 300 && window.usedPercent === 0 && (!preferReset || !reset)) label = '5 小时';
-    else if (finiteNumber(reset) && reset > 0) {
-        if (seconds <= 0) label = '等待额度更新';
-        else if (seconds < 60) label = '不到 1 分钟';
-        else {
-            var minutes = Math.ceil(seconds / 60);
-            var hours = Math.floor(minutes / 60);
-            label = hours ? hours + ' 小时 ' + (minutes % 60) + ' 分钟' : minutes + ' 分钟';
-        }
-    }
-    return label;
-}
 function cardPart(prefix, name) {
     return el(prefix ? prefix+name.charAt(0).toUpperCase()+name.slice(1) : name);
 }
-function cardCountdown(prefix, data, now) {
+function cardCountdown(prefix, data, now, gauge) {
     var later=cardPart(prefix,'later'), soon=cardPart(prefix,'soon');
-    var longLabel=longCountdown(data && data.secondary,now), shortLabel=shortCountdown(data && data.primary,now,prefix==='claude');
+    var cached=data && data.cached;
+    if (gauge) renderQuotaReadings(data,prefix,gauge,gauge.quotaGauge.color,now);
+    var longLabel=QuotaDisplay.longCountdown(data && data.secondary,cached,now);
+    var shortLabel=QuotaDisplay.shortCountdown(data && data.primary,cached,now);
+    var label=cardPart(prefix,'shortLabel');
+    var reset=data && data.primary && data.primary.resetsAt;
+    var caption=cached && reset*1000>now?'预计重置':'重置';
+    if (label.textContent !== caption) label.textContent=caption;
     if (later.textContent !== longLabel) later.textContent=longLabel;
     if (soon.textContent !== shortLabel) soon.textContent=shortLabel;
 }
 function updateCountdown(now) {
-    cardCountdown('',latest,now);
-    if (latestAntigravity) cardCountdown('antigravity',latestAntigravity,now);
-    if (latestGrok) cardCountdown('grok',latestGrok,now);
-    if (latest && !el('otherAccount').hidden) {
-        var snapshot = lanPanel ? latest.snapshot : accounts.find(function(a){return a.key !== latest.accountKey;});
-        updateSnapshot(snapshot, now);
-    }
+    cardCountdown('',latest,now,latest && gauges[0]);
+    if (latestAntigravity) cardCountdown('antigravity',latestAntigravity,now,gauges[2]);
+    if (latestGrok) cardCountdown('grok',latestGrok,now,gauges[3]);
+    if (latest) updateAccountSnapshot(now);
 }
 function clock(){updateCountdown(Date.now());if(latestClaude)updateClaude();var d=new Date();el('clock').textContent=localTime(d);el('date').textContent=(d.getMonth()+1)+' 月 '+d.getDate()+' 日';}
 function scale(){document.documentElement.style.setProperty('--scale',Math.min(innerWidth/1024,innerHeight/768));}
@@ -54,14 +33,27 @@ if (!lanPanel) {scale();addEventListener('resize',scale);}
 clock();setInterval(clock,1000);
 function draw(canvas,color,value){
 canvas.quotaGauge={color:color,value:value};
-var light=document.documentElement.getAttribute('data-theme')==='light';
-if(light)color=getComputedStyle(canvas.parentNode).getPropertyValue('--accent').trim() || color;
+var theme=document.documentElement.getAttribute('data-theme');
+var light=theme==='light', brutal=theme==='brutal';
+var card=canvas.parentNode;
+while(card && card.classList && !card.classList.contains('card'))card=card.parentNode;
+var isClaude=card && card.classList.contains('claude');
+var isAnti=card && card.classList.contains('antigravity');
+var isGrok=card && card.classList.contains('grok');
+if(brutal) {
+    color=isClaude?'#ff4757':isAnti?'#0284c7':isGrok?'#059669':'#111111';
+} else if(light) {
+    color=isClaude?'#9f4a2a':isAnti?'#815509':isGrok?'#48606d':'#096f8a';
+}
+var track=brutal?(isClaude?'#f2c8c8':isAnti?'#c8e4f5':isGrok?'#c6eed8':'#e2dcc4'):(light?'#b9cad0':'#293434');
+var tick=brutal?(isClaude?'#885555':isAnti?'#52778c':isGrok?'#487860':'#777777'):(light?'#8199a3':'#64706a');
+var lw=brutal?9:7;
 var k=2,w=175,h=163;canvas.width=w*k;canvas.height=h*k;var g=canvas.getContext('2d');g.scale(k,k);var x=87.5,y=88,start=.76*Math.PI,sweep=1.48*Math.PI;
 function arc(radius,begin,end,stroke,width){g.beginPath();g.arc(x,y,radius,begin,end);g.strokeStyle=stroke;g.lineWidth=width;g.stroke()}
-arc(63,start,start+sweep,light?'#b9cad0':'#293434',7);if(value>0)arc(63,start,start+sweep*value/100,color,7);
-for(var i=0;i<=48;i++){var a=start+sweep*i/48,r=i%4===0?72:75;g.beginPath();g.moveTo(x+Math.cos(a)*r,y+Math.sin(a)*r);g.lineTo(x+Math.cos(a)*79,y+Math.sin(a)*79);g.strokeStyle=i%4===0?color:light?'#8199a3':'#64706a';g.lineWidth=i%4===0?1.5:1;g.stroke()}
-if(value!==null){var a=start+sweep*value/100;g.beginPath();g.arc(x+Math.cos(a)*63,y+Math.sin(a)*63,3.5,0,2*Math.PI);g.fillStyle='#f4ffff';g.fill()}}
-var gauges=document.querySelectorAll('canvas');draw(gauges[0],'#7eeaff',null);draw(gauges[1],'#ffbc94',null);
+arc(63,start,start+sweep,track,lw);if(value>0)arc(63,start,start+sweep*value/100,color,lw);
+for(var i=0;i<=48;i++){var a=start+sweep*i/48,r=i%4===0?72:75;g.beginPath();g.moveTo(x+Math.cos(a)*r,y+Math.sin(a)*r);g.lineTo(x+Math.cos(a)*79,y+Math.sin(a)*79);g.strokeStyle=i%4===0?color:tick;g.lineWidth=i%4===0?(brutal?1.8:1.5):1;g.stroke()}
+if(value!==null){var a=start+sweep*value/100;g.beginPath();g.arc(x+Math.cos(a)*63,y+Math.sin(a)*63,brutal?4.5:3.5,0,2*Math.PI);g.fillStyle=brutal?'#ffe14d':'#f4ffff';g.fill();if(brutal){g.strokeStyle='#111111';g.lineWidth=1.8;g.stroke();}}}
+var gauges=document.querySelectorAll('.dial canvas');draw(gauges[0],'#7eeaff',null);draw(gauges[1],'#ffbc94',null);
 draw(gauges[2],'#fbbc05',null);draw(gauges[3],'#e4edf2',null);
 function setupThemePicker() {
     var root=document.documentElement, toggle=el('themeToggle'), menu=el('themeMenu');
@@ -91,6 +83,8 @@ function setupThemePicker() {
                     var reading=gauges[i].quotaGauge;
                     draw(gauges[i],reading.color,reading.value);
                 }
+                redrawMeteorForecasts();
+                refreshNetworkScoreStyles();
             }
             showMenu(false,true);
         });
@@ -191,74 +185,132 @@ if (!lanPanel) window.addEventListener('wheel',function(e){
     wheelLocked=true; setTimeout(function(){wheelLocked=false},600);
 },{passive:false});
 function finiteNumber(n){return typeof n === 'number' && isFinite(n);}
-function remaining(w){return w&&finiteNumber(w.usedPercent)&&(!w.resetsAt||w.resetsAt*1000>Date.now())?Math.max(0,Math.min(100,100-w.usedPercent)):null}
 function period(w,fallback){var m=w && w.windowDurationMins;if(!m)return fallback;if(m===10080)return '每周';return m%60===0?(m/60)+' 小时':m+' 分钟'}
 var accountStore = 'quota.accounts.v1';
 var backupKey = '';
 var boxBinding = 'quota.box.key';
 var boxKey = '';
 var accounts = [];
+var snapshotOwner = '', snapshotStartedAt = 0, otherAccounts = [];
+var phoneAliasMessage = '';
+var shownSnapshotKey = '', turningSnapshotPage = null;
 if (!lanPanel) try {
     boxKey = localStorage.getItem(boxBinding) || '';
     var saved = JSON.parse(localStorage.getItem(accountStore));
-    if (Array.isArray(saved)) accounts = saved.filter(function(a){return a && a.key;}).slice(0,2);
-} catch (e) {}
-function accountName(key) {
-    if (key === backupKey) return 'backup';
-    if (!boxKey && key) {
-        boxKey = key;
-        try { localStorage.setItem(boxBinding,key); } catch (e) {}
+    if (Array.isArray(saved)) accounts = saved.filter(function(a){return a && a.key;}).slice(0,3);
+    var legacyBox = !boxKey && accounts.find(function(a){return a.key !== backupKey && typeof a.name === 'undefined';});
+    if (legacyBox) {
+        boxKey = legacyBox.key;
+        localStorage.setItem(boxBinding,boxKey);
     }
-    return key === boxKey ? 'BOX' : '';
+} catch (e) {}
+function accountName(account) {
+    if (account.key === backupKey) return 'backup';
+    return account.key === boxKey ? 'BOX' : account.name || 'Codex 账号';
 }
 function recordAccount(data) {
-    if (!data.ok || !data.accountKey || !data.at) return;
+    if (!data.ok || data.cached || !data.accountKey || !data.at || (!data.primary && !data.secondary)) return;
     var current = accounts.find(function(a){return a.key === data.accountKey;});
-    if (current && current.at === data.at) return;
-    var other = accounts.find(function(a){return a.key !== data.accountKey;});
+    var name = data.accountName || (current && current.name) || '';
+    if (current && current.at === data.at && (current.name || '') === name) return;
     var snapshot = {
-        key:data.accountKey,
+        key:data.accountKey, name:name,
         at:data.at, primary:data.primary, secondary:data.secondary
     };
-    accounts = other ? [snapshot, other] : [snapshot];
+    accounts = [snapshot].concat(accounts.filter(function(a){return a.key !== data.accountKey;})).slice(0,3);
     try { localStorage.setItem(accountStore,JSON.stringify(accounts)); } catch (e) {}
 }
 function showAccounts(data) {
-    if (lanPanel) {
-        el('accountAlias').textContent = data.displayName || '';
-        showSnapshot(data.snapshot, data.snapshot && data.snapshot.name);
-        return;
+    var name = data.displayName || '';
+    if (!lanPanel) {
+        recordAccount(data);
+        var current = accounts.find(function(a){return a.key === data.accountKey;});
+        var owner = data.accountKey || '';
+        if (snapshotOwner !== owner) {
+            snapshotOwner = owner;
+            snapshotStartedAt = Date.now();
+            phoneAliasMessage = '';
+            shownSnapshotKey = '';
+            finishSnapshotFlip();
+        }
+        name = owner ? accountName(current || {key:owner,name:data.accountName}) : '';
+        otherAccounts = owner ? accounts.filter(function(a){return a.key !== owner;}) : [];
     }
-    recordAccount(data);
-    var current = accounts.find(function(a){return a.key === data.accountKey;});
-    el('accountAlias').textContent = current ? accountName(current.key) : '';
-    var other = current && accounts.find(function(a){return a.key !== current.key;});
-    if (current && webview) {
-        var snapshot = other ? {name:accountName(other.key),at:other.at,primary:other.primary,secondary:other.secondary} : null;
-        webview.postMessage('phoneAlias:'+current.key+':'+el('accountAlias').textContent+':'+JSON.stringify(snapshot));
-    }
-    showSnapshot(other, other && accountName(other.key));
+    var alias = el('accountAlias');
+    alias.textContent = name;
+    alias.title = name;
 }
-function showSnapshot(other, name) {
+function updateAccountSnapshot(now) {
+    var snapshot = lanPanel ? latest.snapshot : null;
+    var snapshotKey = snapshot ? snapshot.name : '';
+    if (!lanPanel) {
+        if (otherAccounts.length) {
+            var slot = Math.floor(Math.max(0,now-snapshotStartedAt)/10000) % otherAccounts.length;
+            var other = otherAccounts[slot];
+            snapshotKey = other.key;
+            snapshot = {name:accountName(other),at:other.at,primary:other.primary,secondary:other.secondary};
+        }
+        if (snapshotOwner && webview) {
+            var message = 'phoneAlias:'+snapshotOwner+':'+JSON.stringify({displayName:el('accountAlias').textContent,snapshot:snapshot});
+            if (message !== phoneAliasMessage) {
+                webview.postMessage(message);
+                phoneAliasMessage = message;
+            }
+        }
+    }
+    if (!snapshot) finishSnapshotFlip();
+    else if (shownSnapshotKey && shownSnapshotKey !== snapshotKey) flipSnapshotPage();
+    shownSnapshotKey = snapshotKey;
+    showSnapshot(snapshot);
+    if (snapshot) updateSnapshot(snapshot, now);
+}
+function finishSnapshotFlip() {
+    if (!turningSnapshotPage) return;
+    var window = turningSnapshotPage.parentNode;
+    window.removeChild(turningSnapshotPage);
+    window.classList.remove('is-turning');
+    turningSnapshotPage = null;
+}
+function flipSnapshotPage() {
+    finishSnapshotFlip();
+    var stage = el('snapshotWindow'), page = el('snapshotPage');
+    if (document.hidden || !stage.getClientRects().length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var copy = page.cloneNode(true);
+    copy.removeAttribute('id');
+    Array.prototype.forEach.call(copy.querySelectorAll('[id]'),function(node){node.removeAttribute('id');});
+    copy.setAttribute('aria-hidden','true');
+    copy.classList.add('snapshot-page-copy');
+    copy.addEventListener('animationend',function(){
+        if (turningSnapshotPage === copy) finishSnapshotFlip();
+    });
+    turningSnapshotPage = copy;
+    stage.classList.add('is-turning');
+    stage.appendChild(copy);
+}
+function showSnapshot(other) {
     var panel = el('otherAccount');
     panel.hidden = !other;
     if (lanPanel) document.body.classList.toggle('has-snapshot', !!other);
     if (!other) return;
     var seen = new Date(other.at);
-    el('snapshotName').textContent = name || '';
+    var name = other.name || 'Codex 账号', label = el('snapshotName');
+    if (label.textContent !== name) {
+        label.textContent = name;
+        label.title = name;
+    }
     var observed = (seen.toDateString() === new Date().toDateString() ? '' : (seen.getMonth()+1)+'/'+seen.getDate()+' ') + localTime(seen);
+    var weeklyReset = '周额度重置 '+resetTime(other.secondary, true);
     el('snapshotShort').title = period(other.primary,'短期')+'剩余';
-    el('snapshotLong').title = period(other.secondary,'长期')+'剩余';
-    panel.title = '上次快照 '+observed+' · 短周期重置 '+resetTime(other.primary);
+    el('snapshotLong').title = period(other.secondary,'长期')+'剩余 · '+weeklyReset;
+    panel.title = '上次快照 '+observed+' · 短周期重置 '+resetTime(other.primary)+' · '+weeklyReset;
 }
 function updateSnapshot(snapshot, now) {
     var reset = snapshot.primary && snapshot.primary.resetsAt;
     var hasResetTime = finiteNumber(reset) && reset > 0;
-    var resetReached = hasResetTime && now >= reset * 1000;
     var ids = ['snapshotShort', 'snapshotLong'];
     for (var i = 0; i < ids.length; i++) {
         var id = ids[i], win = i === 0 ? snapshot.primary : snapshot.secondary;
-        var value = id === 'snapshotShort' && resetReached ? 100 : remaining(win);
+        var value = i===0 ? QuotaDisplay.shortRemaining(win,false,now) : QuotaDisplay.remaining(win,false,now);
         var label = value === null ? '—' : value+'%';
         var battery = el(id);
         var description = battery.title+' '+label;
@@ -272,13 +324,8 @@ function updateSnapshot(snapshot, now) {
             fill.style.maskSize = percent+' 100%';
         }
     }
-    var label = '未知';
-    if (hasResetTime) {
-        var minutes = Math.ceil((reset*1000 - now)/60000);
-        var hours = Math.floor(minutes/60);
-        label = resetReached ? '已重置' :
-            (hours ? hours+'小时' : '') + (minutes%60 || !hours ? minutes%60+'分' : '');
-    }
+    var resetReached = hasResetTime && reset * 1000 <= now;
+    var label = hasResetTime ? QuotaDisplay.shortCountdown(snapshot.primary,false,now) : '未知';
     var countdown = el('snapshotReset');
     countdown.parentElement.classList.toggle('done', resetReached);
     if (countdown.textContent !== label) countdown.textContent = label;
@@ -294,24 +341,40 @@ function showResetCards(value, holder, expiries) {
     holder.textContent = '';
     if (known) for (var i=0; i<value; i++) holder.appendChild(document.createElement('i'));
 }
-function renderQuotaCard(data, prefix, gauge, color) {
-    var short=remaining(data.primary), weekly=remaining(data.secondary);
+function renderQuotaDial(prefix,gauge,color,short) {
+    cardPart(prefix,'left').textContent=short===null?'—':short;
+    cardPart(prefix,'unit').textContent=short===null?'':'%';
+    draw(gauge,color,short);
+}
+function renderQuotaReadings(data,prefix,gauge,color,now) {
+    var cached=data.cached;
+    var short=QuotaDisplay.shortRemaining(data.primary,cached,now);
+    var weekly=QuotaDisplay.remaining(data.secondary,cached,now);
     if (data.weeklyOnly && weekly !== null) short=100;
     if (prefix && short !== null) short=Math.round(short);
     if (prefix && weekly !== null) weekly=Math.round(weekly);
-    cardPart(prefix,'left').textContent=short===null?'—':short;
-    cardPart(prefix,'unit').textContent=short===null?'':'%';
-    cardPart(prefix,'weekly').textContent=weekly===null?'—':weekly+'%';
+    if (gauge.quotaGauge.value !== short)renderQuotaDial(prefix,gauge,color,short);
+    var label=weekly===null?'—':weekly+'%';
+    var battery=cardPart(prefix,'weekly');
+    if(battery.textContent===label)return;
+    battery.textContent=label;
     var fill=cardPart(prefix,'batteryFill');
     fill.style.height=(weekly || 0)+'%';
     if (weekly===null) fill.removeAttribute('data-quota-band');
     else fill.setAttribute('data-quota-band',weekly>=50?'green':weekly>=25?'yellow':'red');
-    cardPart(prefix,'later').title='长周期重置时间：'+resetTime(data.secondary,prefix==='claude');
+}
+function renderQuotaCard(data, prefix, gauge, color) {
+    var now=Date.now(), cached=data.cached;
+    renderQuotaReadings(data,prefix,gauge,color,now);
+    cardPart(prefix,'soon').title=(cached?'预计重置时间：':'重置时间：')+resetTime(data.primary);
+    cardPart(prefix,'later').title=(cached?'长周期预计重置时间：':'长周期重置时间：')+resetTime(data.secondary);
     var plan=data.planType?data.planType.toUpperCase()+' · ':'';
     var states={offline:'电脑离线',syncing:'同步中',signedOut:'未连接',waiting:'未连接',error:'读取失败',openUsage:'请打开用量页',snapshot:plan+'待更新'};
-    cardPart(prefix,'status').textContent=states[data.state] || (data.ok || data.state==='ready'?plan+'已连接':'待更新');
-    cardCountdown(prefix,data,Date.now());
-    draw(gauge,color,short);
+    var status=cardPart(prefix,'status');
+    var state=states[data.state] || (data.ok || data.state==='ready'?plan+'已连接':'待更新');
+    status.textContent=cached?(data.state==='waiting'?'未连接 · 缓存':'上次记录'):state;
+    status.title=data.at?(cached?state+' · 上次记录':'读取于')+' '+new Date(data.at).toLocaleString('zh-CN'):state;
+    cardCountdown(prefix,data,now);
 }
 function render(data) {
     latest=data;
@@ -323,20 +386,21 @@ function render(data) {
     updateCountdown(Date.now());
 }
 function renderClaude(data) {
+    if (data.state==='ready' && Date.now()-new Date(data.at).getTime()>300000) {
+        data.state='snapshot';
+        data.cached=true;
+    }
     latestClaude = data;
     renderQuotaCard(data,'claude',gauges[1],'#ffbc94');
-    el('claudeStatus').title = data.at ? 'Claude 更新于 '+new Date(data.at).toLocaleString('zh-CN') : 'Claude 桌面客户端 → 设置 → 使用情况';
-    el('claudeSoon').title = '5 小时重置时间：'+resetTime(data.primary,true);
     updateClaude();
 }
 function updateClaude() {
     var data=latestClaude, now=Date.now();
-    var short=remaining(data.primary), weekly=remaining(data.secondary);
-    if ((short===null && el('claudeLeft').textContent!=='—') || (weekly===null && el('claudeWeekly').textContent!=='—'))
-        renderQuotaCard(data,'claude',gauges[1],'#ffbc94');
-    else cardCountdown('claude',data,now);
-    if (data.state==='ready' && now-new Date(data.at).getTime()>300000)
-        el('claudeStatus').textContent=(data.planType?data.planType.toUpperCase()+' · ':'')+'待更新';
+    if (data.state==='ready' && now-new Date(data.at).getTime()>300000) {
+        renderClaude(data);
+        return;
+    }
+    cardCountdown('claude',data,now,gauges[1]);
     var expiries=data.resetCardExpiries && data.resetCardExpiries.filter(function(at){return at*1000>now;});
     showResetCards(expiries?expiries.length:data.resetCardCount,el('claudeResetCards'),expiries);
 }
@@ -347,7 +411,6 @@ function renderGrok(data) {
 function renderAntigravity(data) {
     latestAntigravity=data;
     renderQuotaCard(data,'antigravity',gauges[2],'#fbbc05');
-    el('antigravityStatus').title=data.at ? '读取于 '+new Date(data.at).toLocaleString('zh-CN') : '反重力客户端';
 }
 function showCheck(id, check, hasExit, pending) {
     var badge = el(id + 'State');
@@ -376,21 +439,66 @@ function showCheck(id, check, hasExit, pending) {
 var purityBands = [[15,'#166534','极度纯净'],[25,'#22c55e','纯净'],[40,'#84cc16','中性'],
     [50,'#eab308','轻度风险'],[70,'#f97316','中度风险'],[100,'#dc2626','极度风险']];
 var environmentBands = [[30,'#52a447','低风险'],[60,'#dfa143','中等风险'],[100,'#d94343','高风险']];
+function mixHex(a, weight, b) {
+    var r1=parseInt(a.slice(1,3),16), g1=parseInt(a.slice(3,5),16), b1=parseInt(a.slice(5,7),16);
+    var r2=parseInt(b.slice(1,3),16), g2=parseInt(b.slice(3,5),16), b2=parseInt(b.slice(5,7),16);
+    var r=Math.round(r1*weight+r2*(1-weight));
+    var g=Math.round(g1*weight+g2*(1-weight));
+    var bl=Math.round(b1*weight+b2*(1-weight));
+    return 'rgb('+r+','+g+','+bl+')';
+}
+function applyNetworkScoreStyle(badge) {
+    if (!badge) return;
+    var info = badge.quotaScore;
+    if (!info) {
+        badge.style.background = '';
+        badge.style.borderColor = '';
+        badge.style.color = '';
+        return;
+    }
+    var theme = document.documentElement.getAttribute('data-theme');
+    var pct = info.score + '%';
+    if (theme === 'brutal') {
+        badge.style.color = '#111111';
+        badge.style.borderColor = '#111111';
+        badge.style.background = 'linear-gradient(90deg, #ffe14d 0%, #ffe14d ' + pct + ', #f5f2e6 ' + pct + ')';
+    } else if (theme === 'light') {
+        var chL = mixHex(info.color, 0.29, '#ffffff');
+        var trL = mixHex(info.color, 0.07, '#ffffff');
+        badge.style.color = mixHex(info.color, 0.29, '#13251e');
+        badge.style.borderColor = mixHex(info.color, 0.42, '#ffffff');
+        badge.style.background = 'linear-gradient(90deg, ' + chL + ' 0%, ' + chL + ' ' + pct + ', ' + trL + ' ' + pct + ')';
+    } else {
+        var chD = mixHex(info.color, 0.42, '#17201e');
+        var trD = mixHex(info.color, 0.07, '#17201e');
+        badge.style.color = '#ffffff';
+        badge.style.borderColor = mixHex(info.color, 0.63, '#435049');
+        badge.style.background = 'linear-gradient(90deg, ' + chD + ' 0%, ' + chD + ' ' + pct + ', ' + trD + ' ' + pct + ')';
+    }
+}
+function refreshNetworkScoreStyles() {
+    applyNetworkScoreStyle(el('purityScore'));
+    applyNetworkScoreStyle(el('environmentScore'));
+}
 function showNetworkScore(id, score, unit, bands, unavailable) {
     var badge = el(id);
-    var band = Number.isInteger(score) && score >= 0 && bands.find(function(item){return score <= item[0];});
+    var band;
+    if(finiteNumber(score) && Math.floor(score)===score && score>=0) {
+        for(var i=0;i<bands.length;i++) {
+            if(score<=bands[i][0]) { band=bands[i]; break; }
+        }
+    }
     var display = band ? score + unit : '—';
     badge.querySelector('b').textContent = display;
-    badge.toggleAttribute('data-scored',!!band);
-    if (band) {
-        badge.style.setProperty('--level',score+'%');
-        badge.style.setProperty('--band',band[1]);
-    }
+    if(band)badge.setAttribute('data-scored','');
+    else badge.removeAttribute('data-scored');
+    badge.quotaScore = band ? { score: score, color: band[1] } : null;
+    applyNetworkScoreStyle(badge);
     badge.title = badge.dataset.label + ' · ' + (band ? display + ' · ' + band[2] : unavailable);
     badge.setAttribute('aria-label',badge.title);
 }
 function renderNetworkScores(message) {
-    if (lanPanel) return;
+    if (el('networkScores').hidden) return;
     var unavailable = message.state === 'checking' ? '检测中' : message.state === 'offline' ? '电脑离线' : '暂未取得评分';
     var purityUnavailable = {noExit:'出口 IP 未确认',differentExit:'IPPure 与左侧出口 IP 不同'}[message.purityState] || unavailable;
     showNetworkScore('purityScore',message.purity,'%',purityBands,purityUnavailable);
@@ -434,6 +542,102 @@ function renderNetwork(message) {
     showCheck('dns',r.dns,!!r.ip,pending);
     showCheck('udp',r.udp,!!r.ip,pending);
 }
+var meteorPalettes={
+    light:{
+        codex:{tail:[8,138,170],glow:[32,198,228],core:[242,254,255]},
+        claude:{tail:[192,86,48],glow:[240,136,96],core:[255,246,240]},
+        antigravity:{tail:[196,122,6],glow:[245,178,36],core:[255,252,235]},
+        grok:{tail:[74,104,120],glow:[122,160,180],core:[244,250,253]}
+    },
+    classic:{
+        codex:{tail:[24,182,216],glow:[126,234,255],core:[255,255,255]},
+        claude:{tail:[226,124,80],glow:[255,188,148],core:[255,248,242]},
+        antigravity:{tail:[226,158,10],glow:[255,214,76],core:[255,253,238]},
+        grok:{tail:[144,170,184],glow:[228,237,242],core:[255,255,255]}
+    },
+    brutal:{
+        codex:{tail:[17,17,17],glow:[255,210,36],core:[255,248,200]},
+        claude:{tail:[17,17,17],glow:[255,107,107],core:[255,240,240]},
+        antigravity:{tail:[17,17,17],glow:[255,210,36],core:[255,248,200]},
+        grok:{tail:[17,17,17],glow:[120,136,144],core:[245,248,250]}
+    }
+};
+function drawMeteorRail(canvas, value, agent) {
+    if (!canvas) return;
+    canvas.meteorState={value:value,agent:agent};
+    var w=Math.max(120,Math.round(canvas.clientWidth || 380)), h=32, k=2;
+    canvas.width=w*k; canvas.height=h*k;
+    var g=canvas.getContext('2d');
+    g.scale(k,k);
+    g.clearRect(0,0,w,h);
+    if (value===null || value<=0) return;
+    var theme=document.documentElement.getAttribute('data-theme');
+    var set=meteorPalettes[theme==='light'?'light':theme==='brutal'?'brutal':'classic'];
+    var pal=set[agent] || set.codex;
+    var railEnd=w-8;
+    var xHead=Math.max(18, railEnd*(Math.min(100,value)/100));
+    var yc=h/2, noseLen=7.5;
+    function rgba(c,a){return 'rgba('+c[0]+','+c[1]+','+c[2]+','+a+')';}
+    function buildPath(x0, xh, maxHalf, nose, tailPow) {
+        g.beginPath();
+        g.moveTo(x0, yc);
+        var segs=28, i, u, x, hw;
+        for (i=1;i<=segs;i++) {
+            u=i/segs; x=x0+(xh-x0)*u; hw=0.25+maxHalf*Math.pow(u,tailPow);
+            g.lineTo(x, yc-hw);
+        }
+        g.quadraticCurveTo(xh+nose*0.65, yc-maxHalf*0.62, xh+nose, yc);
+        g.quadraticCurveTo(xh+nose*0.65, yc+maxHalf*0.62, xh, yc+maxHalf);
+        for (i=segs-1;i>=1;i--) {
+            u=i/segs; x=x0+(xh-x0)*u; hw=0.25+maxHalf*Math.pow(u,tailPow);
+            g.lineTo(x, yc+hw);
+        }
+        g.closePath();
+    }
+    g.save();
+    // 1. Soft atmospheric optical bloom
+    g.shadowColor=rgba(pal.glow, theme==='light'?0.55:0.75);
+    g.shadowBlur=theme==='light'?6:9;
+    var gradOuter=g.createLinearGradient(0,yc,xHead+noseLen,yc);
+    gradOuter.addColorStop(0,rgba(pal.tail,0));
+    gradOuter.addColorStop(0.45,rgba(pal.tail,0.22));
+    gradOuter.addColorStop(0.85,rgba(pal.glow,0.58));
+    gradOuter.addColorStop(1,rgba(pal.glow,0.28));
+    buildPath(0, xHead, 4.4, noseLen+1.5, 1.75);
+    g.fillStyle=gradOuter;
+    g.fill();
+
+    // 2. Main silky aerodynamic comet streak
+    g.shadowBlur=theme==='light'?2.5:4;
+    var gradBody=g.createLinearGradient(0,yc,xHead+noseLen,yc);
+    gradBody.addColorStop(0,rgba(pal.tail,0));
+    gradBody.addColorStop(0.35,rgba(pal.tail,0.38));
+    gradBody.addColorStop(0.78,rgba(pal.tail,0.92));
+    gradBody.addColorStop(0.95,rgba(pal.glow,0.98));
+    gradBody.addColorStop(1,rgba(pal.glow,0.55));
+    buildPath(0, xHead, 2.8, noseLen, 1.85);
+    g.fillStyle=gradBody;
+    g.fill();
+
+    // 3. Luminous liquid-light silk core inside leading half
+    g.shadowBlur=1.5;
+    var coreStart=Math.max(0, xHead*0.32);
+    var gradCore=g.createLinearGradient(coreStart,yc,xHead+noseLen*0.7,yc);
+    gradCore.addColorStop(0,rgba(pal.core,0));
+    gradCore.addColorStop(0.55,rgba(pal.core,0.72));
+    gradCore.addColorStop(0.92,rgba(pal.core,0.98));
+    gradCore.addColorStop(1,rgba(pal.core,0.45));
+    buildPath(coreStart, xHead, 1.45, noseLen*0.72, 1.65);
+    g.fillStyle=gradCore;
+    g.fill();
+    g.restore();
+}
+function redrawMeteorForecasts() {
+    var rails=document.querySelectorAll('.meteor-canvas');
+    for (var i=0;i<rails.length;i++) {
+        if (rails[i].meteorState) drawMeteorRail(rails[i],rails[i].meteorState.value,rails[i].meteorState.agent);
+    }
+}
 function renderResetForecast(data) {
     var codexBadge=el('codexResetProbability');
     if (!codexBadge) return;
@@ -442,12 +646,12 @@ function renderResetForecast(data) {
         return;
     }
     defaultAgents.forEach(function(agent,index){
-        var battery=agentCards[index].querySelector('.battery-metric');
-        var badge=battery.querySelector('.reset-probability');
+        var card=agentCards[index];
+        var badge=card.querySelector('.reset-probability');
         if (!badge) {
             badge=codexBadge.cloneNode(true);
             badge.removeAttribute('id');
-            battery.appendChild(badge);
+            card.appendChild(badge);
         }
         renderForecastBadge(badge,data.forecasts[agent] || {},agent);
     });
@@ -457,15 +661,15 @@ function renderForecastBadge(badge, data, agent) {
     if (!finiteNumber(value) || value<0 || value>100) value=null;
     var label=value===null?'—':value+'%';
     badge.querySelector('b').textContent=label;
-    badge.style.setProperty('--probability',value===null?'0%':label);
     badge.setAttribute('data-stale',value!==null && data.stale===true?'true':'false');
-    var description='未来 24 小时额外重置概率 '+(value===null?'暂无数据':label)+' · UsageReset';
+    var description='未来 24 小时提前重置概率 '+(value===null?'暂无数据':label)+' · UsageReset';
     if (agent==='grok') description+=' · Grok Build 预测';
     if (value!==null && data.at) description+=' · 读取于 '+new Date(data.at).toLocaleString('zh-CN');
     if (value!==null && data.stale) description+=' · 刷新失败，显示上次数据';
     badge.title=description;
     badge.setAttribute('aria-label',description);
     badge.hidden=false;
+    drawMeteorRail(badge.querySelector('.meteor-canvas'),value,agent);
 }
 if (webview) webview.addEventListener('message',function(e){
     if(e.data.type === 'network') renderNetwork(e.data);
@@ -477,7 +681,7 @@ if (webview) webview.addEventListener('message',function(e){
     else if (e.data.type === 'antigravity') renderAntigravity(e.data);
     else if (e.data.type === 'grok') renderGrok(e.data);
     else if (e.data.type === 'agentActivity') rememberAgent(e.data.agent);
-    else render(e.data);
+    else if (e.data.type === 'codex') render(e.data);
 });
 showConnection('checking');
 if (!lanPanel) {

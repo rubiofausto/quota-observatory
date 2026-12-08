@@ -296,22 +296,22 @@ sealed class FloatingQuotaWindow : Form
         if(data==null)return null;
         var primary=Field(data,"primary") as IDictionary<string,object>;
         var secondary=Field(data,"secondary") as IDictionary<string,object>;
-        if(Number(Field(primary,"windowDurationMins"))==300)return Available(primary,now);
-        if(Number(Field(secondary,"windowDurationMins"))==300)return Available(secondary,now);
+        bool cached=Equals(Field(data,"cached"),true);
+        if(Number(Field(primary,"windowDurationMins"))==300)return Available(primary,now,cached,true);
+        if(Number(Field(secondary,"windowDurationMins"))==300)return Available(secondary,now,cached,true);
         if(Equals(Field(data,"weeklyOnly"),true) && Number(Field(secondary,"windowDurationMins"))==10080 &&
-            Available(secondary,now).HasValue)return 100;
+            Available(secondary,now,cached).HasValue)return 100;
         return null;
     }
 
-    static double? Available(IDictionary<string,object> window,DateTimeOffset now) {
-        var used=Number(Field(window,"usedPercent"));
-        if(!used.HasValue)return null;
-        var reset=Field(window,"resetsAt");
-        if(reset!=null) {
-            var time=Number(reset);
-            if(!time.HasValue || (time.Value!=0 && time.Value<=now.ToUnixTimeSeconds()))return null;
+    static double? Available(IDictionary<string,object> window,DateTimeOffset now,bool cached,bool fiveHour=false) {
+        var reset=Number(Field(window,"resetsAt"));
+        if(reset.HasValue && reset.Value>0 && reset.Value<=now.ToUnixTimeSeconds()) {
+            if(fiveHour)return 100;
+            if(!cached)return null;
         }
-        return Math.Max(0,Math.Min(100,100-used.Value));
+        var used=Number(Field(window,"usedPercent"));
+        return used.HasValue?Math.Max(0,Math.Min(100,100-used.Value)):(double?)null;
     }
 
     static object Field(IDictionary<string,object> data,string key) {
