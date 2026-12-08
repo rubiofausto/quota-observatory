@@ -17,7 +17,7 @@ Windows 桌面额度看板。首页显示最近切到的两个 Agent，在这两
 | Codex | 在本机登录 Codex。观测台需要能找到 Codex CLI 的 `codex.exe`，可用 `codex --version` 检查。 |
 | Claude | 登录 Claude 桌面客户端。观测台在后台读取桌面端的本地用量缓存。首次同步时，可以在 Claude 里打开「设置 → 用量」。读到当前账号的套餐后，观测台会按账号和工作区保存，直到读到新的套餐信息。能识别的 Claude Code 终端窗口可以参与首页排序。 |
 | Antigravity | 打开并登录本机 Antigravity 客户端。 |
-| Grok Bot | 桌面窗口可以参与首页排序，额度卡片目前显示占位。 |
+| Grok Bot | 登录本机 Grok Bot 桌面客户端。观测台读取 `%AppData%\Grok Bot\desktop-status.json` 的登录状态（`signedIn`），并读取 `%AppData%\Grok Bot\sand-client-persistence\` 下的周用量缓存（`weekly-usage.cache`）。周额度的已用比例和重置时间显示在 Grok 卡上；Grok 没有 5 小时额度，主环按 100% 显示。启动时、每 5 分钟以及缓存文件变化时读取。桌面窗口可以参与首页排序。手机页的 Grok 卡目前仍显示「待接入」。 |
 
 观测台沿用本机 Agent 的登录状态。网络出口检测会访问 `ip.net.coffee` 和 `claude.ai`。网络环境评分来自 IPPure，参考重置预报来自 UsageReset。手机和平板可以在同一可信局域网中访问 `http://电脑的局域网IP:18080`，浏览器可看到这台电脑的额度和网络检测结果。
 
