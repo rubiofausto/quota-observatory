@@ -4,7 +4,7 @@ var lanPanel=document.body.classList.contains('lan-panel');
 if (!lanPanel) el('networkScores').hidden=false;
 function localTime(date){return ('0'+date.getHours()).slice(-2)+':'+('0'+date.getMinutes()).slice(-2);}
 function resetTime(win, roundMinute){if(!win || !win.resetsAt)return '—';var seconds=roundMinute?Math.round(win.resetsAt/60)*60:win.resetsAt;var d=new Date(seconds*1000);return (d.toDateString()===new Date().toDateString()?'今天':(d.getMonth()+1)+'/'+d.getDate())+' '+localTime(d)}
-var latest, latestClaude, latestAntigravity;
+var latest, latestClaude, latestAntigravity, latestGrok;
 function longCountdown(win, now) {
     if (!win || !finiteNumber(win.resetsAt) || win.resetsAt <= 0) return '—';
     var seconds = win.resetsAt - now / 1000;
@@ -42,6 +42,7 @@ function cardCountdown(prefix, data, now) {
 function updateCountdown(now) {
     cardCountdown('',latest,now);
     if (latestAntigravity) cardCountdown('antigravity',latestAntigravity,now);
+    if (latestGrok) cardCountdown('grok',latestGrok,now);
     if (latest && !el('otherAccount').hidden) {
         var snapshot = lanPanel ? latest.snapshot : accounts.find(function(a){return a.key !== latest.accountKey;});
         updateSnapshot(snapshot, now);
@@ -339,6 +340,10 @@ function updateClaude() {
     var expiries=data.resetCardExpiries && data.resetCardExpiries.filter(function(at){return at*1000>now;});
     showResetCards(expiries?expiries.length:data.resetCardCount,el('claudeResetCards'),expiries);
 }
+function renderGrok(data) {
+    latestGrok=data;
+    renderQuotaCard(data,'grok',gauges[3],'#e4edf2');
+}
 function renderAntigravity(data) {
     latestAntigravity=data;
     renderQuotaCard(data,'antigravity',gauges[2],'#fbbc05');
@@ -470,6 +475,7 @@ if (webview) webview.addEventListener('message',function(e){
     else if (e.data.type === 'resetForecast') renderResetForecast(e.data);
     else if (e.data.type === 'claude') renderClaude(e.data);
     else if (e.data.type === 'antigravity') renderAntigravity(e.data);
+    else if (e.data.type === 'grok') renderGrok(e.data);
     else if (e.data.type === 'agentActivity') rememberAgent(e.data.agent);
     else render(e.data);
 });

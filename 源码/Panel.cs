@@ -107,6 +107,11 @@ sealed class PanelWindow : Form
     int antigravityRevision;
     DateTime antigravityLastRequest;
     Dictionary<string,object> antigravityQuota;
+    readonly System.Windows.Forms.Timer grokTimer = new System.Windows.Forms.Timer();
+    readonly System.Windows.Forms.Timer grokDelay=new System.Windows.Forms.Timer();
+    FileSystemWatcher grokPersistence;
+    bool readingGrok,grokPending;
+    Dictionary<string,object> grokQuota;
     LanPreview preview;
     CoreWebView2Environment networkEnvironment;
     bool readingResetForecast;
@@ -148,6 +153,10 @@ sealed class PanelWindow : Form
         antigravityDelay.Tick+=async (s,e)=>{antigravityDelay.Stop();await ReadAntigravityQuota();};
         antigravityTimer.Interval=5*60*1000;
         antigravityTimer.Tick+=async (s,e)=>await ReadAntigravityQuota();
+        grokDelay.Interval=100;
+        grokDelay.Tick+=async (s,e)=>{grokDelay.Stop();await ReadGrokQuota();};
+        grokTimer.Interval=5*60*1000;
+        grokTimer.Tick+=async (s,e)=>await ReadGrokQuota();
         deviceBatteryTimer.Interval=30000;
         deviceBatteryTimer.Tick+=async (s,e)=>await ReadDeviceBatteries();
         VisibleChanged+=async (s,e)=>await SetDeviceBatteryPolling();
@@ -198,14 +207,14 @@ sealed class PanelWindow : Form
                         ReadAgentActivity();
                         preview=LanPreview.TryStart();
                         UpdateMobileData();
-                        claudeTimer.Start(); antigravityTimer.Start();
-                        await Task.WhenAll(UpdateQuota(), CheckNetwork(), ReadClaudeQuota(), ReadAntigravityQuota(), ReadResetForecast());
+                        claudeTimer.Start(); antigravityTimer.Start(); grokTimer.Start();
+                        await Task.WhenAll(UpdateQuota(), CheckNetwork(), ReadClaudeQuota(), ReadAntigravityQuota(), ReadGrokQuota(), ReadResetForecast());
                     }
                 };
                 core.Navigate("https://quota-panel.local/index.html");
             } catch(Exception e2) {MessageBox.Show("看板启动失败："+e2.Message,Text);Close();}
         };
-        FormClosed+=(s,e)=>{if(accountWatcher!=null)accountWatcher.Dispose();if(sessionWatcher!=null)sessionWatcher.Dispose();sessionDelay.Dispose();accountDelay.Dispose();timer.Dispose();networkTimer.Dispose();claudeTimer.Dispose();claudeDelay.Dispose();if(claudeProfile!=null)claudeProfile.Dispose();if(claudeCache!=null)claudeCache.Dispose();antigravityTimer.Dispose();antigravityDelay.Dispose();if(antigravitySessions!=null)antigravitySessions.Dispose();if(antigravityHub!=null)antigravityHub.Dispose();if(preview!=null)preview.Dispose();};
+        FormClosed+=(s,e)=>{if(accountWatcher!=null)accountWatcher.Dispose();if(sessionWatcher!=null)sessionWatcher.Dispose();sessionDelay.Dispose();accountDelay.Dispose();timer.Dispose();networkTimer.Dispose();claudeTimer.Dispose();claudeDelay.Dispose();if(claudeProfile!=null)claudeProfile.Dispose();if(claudeCache!=null)claudeCache.Dispose();antigravityTimer.Dispose();antigravityDelay.Dispose();if(antigravitySessions!=null)antigravitySessions.Dispose();if(antigravityHub!=null)antigravityHub.Dispose();grokTimer.Dispose();grokDelay.Dispose();if(grokPersistence!=null)grokPersistence.Dispose();if(preview!=null)preview.Dispose();};
         FormClosed+=(s,e)=>{deviceBatteryOpen=false;deviceBatteryTimer.Dispose();agentTimer.Dispose();if(claudeSessions!=null)claudeSessions.Dispose();if(floatingQuota!=null)floatingQuota.Dispose();};
     }
     async Task SetDeviceBatteryPolling() {
@@ -255,7 +264,7 @@ sealed class PanelWindow : Form
     }
     void UpdateFloatingQuota() {
         var agent=lastAgent??orbPreferredAgent;
-        var quota=agent=="claude"?claudeQuota:agent=="antigravity"?antigravityQuota:agent=="codex"?mobileQuota:null;
+        var quota=agent=="claude"?claudeQuota:agent=="antigravity"?antigravityQuota:agent=="grok"?grokQuota:agent=="codex"?mobileQuota:null;
         floatingQuota.SetQuota(agent,FloatingQuotaWindow.ReadRemaining(quota,DateTimeOffset.UtcNow));
     }
     void ReadAgentActivity() {
@@ -292,6 +301,7 @@ sealed class PanelWindow : Form
         lastAgent=agent;
         browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new {type="agentActivity",agent}));
         if(agent=="claude" && claudeQuota!=null && !Equals(claudeQuota["state"],"ready"))QueueClaude(false);
+        if(agent=="grok" && grokQuota!=null && !Equals(grokQuota["state"],"ready"))QueueGrok();
     }
     FileSystemWatcher WatchClaude(string folder,string pattern,bool profile,bool recursive=false) {
         if(!Directory.Exists(folder))return null;
@@ -427,6 +437,50 @@ sealed class PanelWindow : Form
         } finally {
             readingAntigravity=false;
             if(antigravityPending && !antigravityDelay.Enabled)QueueAntigravity(false);
+        }
+    }
+    FileSystemWatcher WatchGrok(string folder) {
+        if(!Directory.Exists(folder))return null;
+        var watcher=new FileSystemWatcher(folder,"*.blob");
+        try {
+            watcher.SynchronizingObject=this;
+            watcher.NotifyFilter=NotifyFilters.FileName|NotifyFilters.LastWrite|NotifyFilters.Size;
+            FileSystemEventHandler changed=(s,e)=>QueueGrok();
+            watcher.Changed+=changed;watcher.Created+=changed;watcher.Deleted+=changed;
+            watcher.Renamed+=(s,e)=>QueueGrok();
+            watcher.Error+=(s,e)=>QueueGrok();
+            watcher.EnableRaisingEvents=true;
+            return watcher;
+        } catch(IOException) {} catch(UnauthorizedAccessException) {}
+        watcher.Dispose();return null;
+    }
+    void QueueGrok() {
+        if(IsDisposed || Disposing)return;
+        grokPending=true;
+        if(grokDelay.Enabled)return;
+        grokDelay.Interval=250;
+        grokDelay.Stop();grokDelay.Start();
+    }
+    void PublishGrok(Dictionary<string,object> data) {
+        data.Remove("cacheScope");
+        grokQuota=data;
+        RefreshFloatingQuota();
+        browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(data));
+        UpdateMobileData();
+    }
+    async Task ReadGrokQuota() {
+        if(IsDisposed || Disposing)return;
+        if(readingGrok){grokPending=true;return;}
+        readingGrok=true;grokPending=false;
+        try {
+            if(grokPersistence==null)grokPersistence=WatchGrok(GrokDesktopQuota.PersistenceFolder());
+            var data=await Task.Run(()=>GrokDesktopQuota.Read());
+            if(IsDisposed || Disposing)return;
+            PublishGrok(data);
+            grokTimer.Stop();grokTimer.Start();
+        } finally {
+            readingGrok=false;
+            if(grokPending && !grokDelay.Enabled)QueueGrok();
         }
     }
     string CodexHome() {
@@ -648,7 +702,7 @@ sealed class PanelWindow : Form
             mobileNetwork.TryGetValue("regionCode",out regionCode);
         }
         var snapshot=Object.Equals(accountKey,mobileSnapshotKey)?mobileSnapshot:null;
-        var data=new {primary,secondary,state,at,ok,displayName,planType,resetCardCount,claude=claudeQuota,antigravity=antigravityQuota,
+        var data=new {primary,secondary,state,at,ok,displayName,planType,resetCardCount,claude=claudeQuota,antigravity=antigravityQuota,grok=grokQuota,
             snapshot,agentOrder=mobileAgentOrder,dns,udp,ip,country,geo,regionCode,hasExit=ip!=null && Convert.ToString(ip)!="",networkState=mobileNetworkState};
         preview.MobileData=Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(data));
     }
