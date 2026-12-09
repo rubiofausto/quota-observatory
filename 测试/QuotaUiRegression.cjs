@@ -65,7 +65,7 @@ desktop.context.webview = { addEventListener(_, handler) { deliver = data => han
 desktop.run([
     part(panel, 'function localTime(', 'function clock('),
     part(panel, 'function finiteNumber(', 'function updateAccountSnapshot('),
-    part(panel, 'function updateSnapshot(', 'function showResetCards('),
+    part(panel, 'function weeklyResetTooltip(', 'function showResetCards('),
     part(panel, 'function renderQuotaDial(', 'function showCheck('),
     part(panel, "if (webview) webview.addEventListener('message'", "showConnection('checking');")
 ].join('\n'));
@@ -145,8 +145,8 @@ const snapShortFill = { textContent: '', dataset: {}, style: {} };
 const snapLongFill = { textContent: '', dataset: {}, style: {} };
 const snapResetParent = { toggled: null, classList: { toggle(name, state) { snapResetParent.toggled = [name, state]; } } };
 const snapEls = {
-    snapshotShort: { title: '5 小时剩余', firstElementChild: snapShortFill, getAttribute: () => '', setAttribute: noop },
-    snapshotLong: { title: '每周剩余', firstElementChild: snapLongFill, getAttribute: () => '', setAttribute: noop },
+    snapshotShort: { firstElementChild: snapShortFill, getAttribute: () => '', setAttribute: noop },
+    snapshotLong: { firstElementChild: snapLongFill, getAttribute: () => '', setAttribute: noop },
     snapshotReset: { textContent: '', parentElement: snapResetParent }
 };
 const origEl = desktop.context.el;
@@ -156,6 +156,21 @@ assert.deepEqual(snapResetParent.toggled, ['done', false]);
 desktop.context.updateSnapshot({ primary: fiveHour, secondary: week }, end);
 assert.deepEqual(snapResetParent.toggled, ['done', true]);
 assert.equal(snapShortFill.textContent, '100%');
+const snapPanel = { hidden: true, title: '' };
+const snapName = { textContent: '', title: '' };
+snapEls.otherAccount = snapPanel;
+snapEls.snapshotName = snapName;
+desktop.context.showSnapshot({ name: 'Beta', primary: fiveHour, secondary: { resetsAt: Math.floor(now / 1000) + (2 * 24 + 5) * 3600 } }, now);
+assert.equal(snapPanel.title, '还有 2天5小时 周额度重置');
+assert.equal(snapName.title, '');
+desktop.context.showSnapshot({ name: 'Beta', primary: fiveHour, secondary: { resetsAt: Math.floor(now / 1000) + 3600 } }, now);
+assert.equal(snapPanel.title, '还有 0天1小时 周额度重置');
+desktop.context.showSnapshot({ name: 'Beta', primary: fiveHour, secondary: { resetsAt: Math.floor(now / 1000) + 1800 } }, now);
+assert.equal(snapPanel.title, '还有 不到 1 小时 周额度重置');
+desktop.context.showSnapshot({ name: 'Beta', primary: fiveHour, secondary: { resetsAt: Math.floor(now / 1000) - 60 } }, now);
+assert.equal(snapPanel.title, '周额度重置待更新');
+desktop.context.showSnapshot({ name: 'Beta', primary: fiveHour, secondary: null }, now);
+assert.equal(snapPanel.title, '周额度重置时间未知');
 
 // Legacy iPad Safari JS & CSS compatibility guard
 const babelPath = path.resolve(__dirname, '../源码/tablet-build/node_modules/@babel/standalone');

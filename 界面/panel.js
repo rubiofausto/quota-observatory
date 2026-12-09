@@ -261,7 +261,7 @@ function updateAccountSnapshot(now) {
     if (!snapshot) finishSnapshotFlip();
     else if (shownSnapshotKey && shownSnapshotKey !== snapshotKey) flipSnapshotPage();
     shownSnapshotKey = snapshotKey;
-    showSnapshot(snapshot);
+    showSnapshot(snapshot, now);
     if (snapshot) updateSnapshot(snapshot, now);
 }
 function finishSnapshotFlip() {
@@ -287,22 +287,24 @@ function flipSnapshotPage() {
     stage.classList.add('is-turning');
     stage.appendChild(copy);
 }
-function showSnapshot(other) {
+function weeklyResetTooltip(win, now) {
+    var reset = win && win.resetsAt;
+    if (!finiteNumber(reset) || reset <= 0) return '周额度重置时间未知';
+    var seconds = reset - now / 1000;
+    if (seconds <= 0) return '周额度重置待更新';
+    var hours = Math.floor(seconds / 3600);
+    var countdown = hours ? Math.floor(hours / 24) + '天' + (hours % 24) + '小时' : '不到 1 小时';
+    return '还有 ' + countdown + ' 周额度重置';
+}
+function showSnapshot(other, now) {
     var panel = el('otherAccount');
     panel.hidden = !other;
     if (lanPanel) document.body.classList.toggle('has-snapshot', !!other);
     if (!other) return;
-    var seen = new Date(other.at);
     var name = other.name || 'Codex 账号', label = el('snapshotName');
-    if (label.textContent !== name) {
-        label.textContent = name;
-        label.title = name;
-    }
-    var observed = (seen.toDateString() === new Date().toDateString() ? '' : (seen.getMonth()+1)+'/'+seen.getDate()+' ') + localTime(seen);
-    var weeklyReset = '周额度重置 '+resetTime(other.secondary, true);
-    el('snapshotShort').title = period(other.primary,'短期')+'剩余';
-    el('snapshotLong').title = period(other.secondary,'长期')+'剩余 · '+weeklyReset;
-    panel.title = '上次快照 '+observed+' · 短周期重置 '+resetTime(other.primary)+' · '+weeklyReset;
+    if (label.textContent !== name) label.textContent = name;
+    var tip = weeklyResetTooltip(other.secondary, now);
+    if (panel.title !== tip) panel.title = tip;
 }
 function updateSnapshot(snapshot, now) {
     var reset = snapshot.primary && snapshot.primary.resetsAt;
@@ -313,7 +315,7 @@ function updateSnapshot(snapshot, now) {
         var value = i===0 ? QuotaDisplay.shortRemaining(win,false,now) : QuotaDisplay.remaining(win,false,now);
         var label = value === null ? '—' : value+'%';
         var battery = el(id);
-        var description = battery.title+' '+label;
+        var description = period(win, i === 0 ? '短期' : '长期')+'剩余 '+label;
         if (battery.getAttribute('aria-label') !== description) battery.setAttribute('aria-label',description);
         var fill = battery.firstElementChild;
         if (fill.textContent !== label) {
