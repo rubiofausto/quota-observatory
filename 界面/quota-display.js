@@ -27,6 +27,12 @@ var QuotaDisplay = (function () {
         if(compact)return prefix+(hours?hours+'h':'')+(minutes%60 || !hours?minutes%60+'m':'');
         return prefix+(hours?hours+' 小时 ':'')+(minutes%60)+' 分钟';
     }
+    function snapshotCountdown(win,now,compact) {
+        if(secondsToReset(win,now)!==null)return shortCountdown(win,false,now,compact);
+        if(win && win.usedPercent===0 && (win.windowDurationMins==null || win.windowDurationMins===300))
+            return '未开始';
+        return '未知';
+    }
     function longCountdown(win,cached,now) {
         var seconds=secondsToReset(win,now);
         if(seconds===null)return win && win.resetLabel || '—';
@@ -35,5 +41,6 @@ var QuotaDisplay = (function () {
         var time=hours?(hours%24)+'小时':Math.ceil(seconds/60)+'分钟';
         return (cached?'约 ':'')+(days?days+'天':'')+time;
     }
-    return {remaining:remaining,shortRemaining:shortRemaining,shortCountdown:shortCountdown,longCountdown:longCountdown};
+    return {remaining:remaining,shortRemaining:shortRemaining,shortCountdown:shortCountdown,
+        snapshotCountdown:snapshotCountdown,longCountdown:longCountdown};
 })();

@@ -154,11 +154,28 @@ const snapEls = {
 };
 const origEl = desktop.context.el;
 desktop.context.el = id => snapEls[id] || origEl(id);
+desktop.context.updateSnapshot({ primary: { usedPercent: 0 }, secondary: week }, now);
+assert.equal(snapShortFill.textContent, '100%');
+assert.equal(snapEls.snapshotReset.textContent, '未开始');
+assert.deepEqual(snapResetParent.toggled, ['done', false]);
+desktop.context.updateSnapshot({ primary: { windowDurationMins: 300, usedPercent: 10 }, secondary: week }, now);
+assert.equal(snapEls.snapshotReset.textContent, '未知');
+desktop.context.updateSnapshot({ primary: sameTimeFull, secondary: week }, end);
+assert.equal(snapEls.snapshotReset.textContent, '2 小时 0 分钟');
 desktop.context.updateSnapshot({ primary: fiveHour, secondary: week }, end - 1000);
 assert.deepEqual(snapResetParent.toggled, ['done', false]);
 desktop.context.updateSnapshot({ primary: fiveHour, secondary: week }, end);
 assert.deepEqual(snapResetParent.toggled, ['done', true]);
 assert.equal(snapShortFill.textContent, '100%');
+assert.equal(snapEls.snapshotReset.textContent, '已重置');
+phone.run(part(mobile, 'function showSnapshot(', 'function show(data)'));
+for (const id of ['mobileSnapshotShort', 'mobileSnapshotLong']) {
+    Object.assign(phone.context.el(id), { firstElementChild: { style: {} }, lastElementChild: {} });
+}
+phone.context.show(mobilePayload(reading({ snapshot: { primary: { usedPercent: 0 }, secondary: week } })));
+assert.equal(phone.text('mobileSnapshotReset'), '未开始');
+phone.context.show(mobilePayload(reading({ snapshot: { primary: newWindow, secondary: week } })));
+assert.equal(phone.text('mobileSnapshotReset'), '1h');
 const snapPanel = { hidden: true, title: '' };
 const snapName = { textContent: '', title: '' };
 snapEls.otherAccount = snapPanel;

@@ -444,7 +444,6 @@ function showSnapshot(snapshot) {
     el('mobileSnapshotName').textContent = name;
     var seen = new Date(snapshot.at);
     panel.title = name + ' · 上次记录' + (isNaN(seen.getTime()) ? '' : ' ' + seen.toLocaleString());
-    var reset = snapshot.primary && snapshot.primary.resetsAt;
     var now=Date.now();
     function meter(id, label, value) {
         var element = el(id), text = value === null ? '—' : value+'%';
@@ -455,7 +454,7 @@ function showSnapshot(snapshot) {
     }
     meter('mobileSnapshotShort','短期',QuotaDisplay.shortRemaining(snapshot.primary,false,now));
     meter('mobileSnapshotLong','长期',QuotaDisplay.remaining(snapshot.secondary,false,now));
-    el('mobileSnapshotReset').textContent=reset?QuotaDisplay.shortCountdown(snapshot.primary,false,now,true):'未知';
+    el('mobileSnapshotReset').textContent=QuotaDisplay.snapshotCountdown(snapshot.primary,now,true);
 }
 function show(data) {
     var now=Date.now();

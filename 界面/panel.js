@@ -296,7 +296,6 @@ function showSnapshot(other, now) {
 }
 function updateSnapshot(snapshot, now) {
     var reset = snapshot.primary && snapshot.primary.resetsAt;
-    var hasResetTime = finiteNumber(reset) && reset > 0;
     var ids = ['snapshotShort', 'snapshotLong'];
     for (var i = 0; i < ids.length; i++) {
         var id = ids[i], win = i === 0 ? snapshot.primary : snapshot.secondary;
@@ -314,8 +313,8 @@ function updateSnapshot(snapshot, now) {
             fill.style.maskSize = percent+' 100%';
         }
     }
-    var resetReached = hasResetTime && reset * 1000 <= now;
-    var label = hasResetTime ? QuotaDisplay.shortCountdown(snapshot.primary,false,now) : '未知';
+    var resetReached = finiteNumber(reset) && reset > 0 && reset * 1000 <= now;
+    var label = QuotaDisplay.snapshotCountdown(snapshot.primary,now);
     var countdown = el('snapshotReset');
     countdown.parentElement.classList.toggle('done', resetReached);
     if (countdown.textContent !== label) countdown.textContent = label;
