@@ -7,6 +7,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -2000,12 +2001,23 @@ internal sealed class PanelWindow : Form
 		{
 			value = codexHistory.LatestScope();
 		}
+		string owner = data.ContainsKey("accountKey") ? value as string : null;
+		object plan;
+		if (data.TryGetValue("planType", out plan) && !QuotaCache.HasReading(data))
+		{
+			codexHistory.UpdateKnownPlan(owner, plan as string);
+		}
 		data = codexHistory.Resolve(data, value as string);
 		data["type"] = "codex";
 		mobileQuota = data;
 		RefreshFloatingQuota();
 		UpdateMobileData();
-		browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(data));
+		var message = new Dictionary<string, object>(data);
+		if (!string.IsNullOrEmpty(owner))
+		{
+			message["backupAccounts"] = CodexQuota.BackupAccounts(codexHistory, owner);
+		}
+		browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(message));
 	}
 
 	private void SetMobileAgentOrder(string value)
@@ -2114,6 +2126,25 @@ internal sealed class PanelWindow : Form
 
 internal static class CodexQuota
 {
+	private static readonly HashSet<string> PaidPlans = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+	{
+		"go", "plus", "pro", "prolite", "promax", "team", "business", "self_serve_business_prolite",
+		"self_serve_business_usage_based", "enterprise", "enterprise_cbp_automation", "enterprise_cbp_usage_based",
+		"ent26", "hc_consumption", "law", "finserv", "edu", "edu_plus", "edu_pro", "sci", "sci_plus"
+	};
+
+	internal static Dictionary<string, object>[] BackupAccounts(QuotaCache cache, string owner)
+	{
+		return cache.Readings.Where(entry => {
+			object plan;
+			return entry.Key != owner && entry.Value.TryGetValue("planType", out plan) && PaidPlans.Contains(plan as string);
+		})
+		.OrderByDescending(entry => DateTimeOffset.Parse((string)entry.Value["at"], CultureInfo.InvariantCulture))
+		.Take(3)
+		.Select(entry => new Dictionary<string, object>(entry.Value) { { "key", entry.Key } })
+		.ToArray();
+	}
+
 	private static bool IsWeekly(Dictionary<string, object> window)
 	{
 		object value;
@@ -2347,7 +2378,12 @@ internal static class CodexQuota
 						dictionary6["state"] = "error";
 					}
 					object value9;
-					if (dictionary4.TryGetValue("planType", out value9))
+					var account = value as Dictionary<string, object>;
+					if ((!dictionary4.TryGetValue("planType", out value9) || value9 == null || Equals(value9, "unknown")) && account != null)
+					{
+						account.TryGetValue("planType", out value9);
+					}
+					if (value9 is string)
 					{
 						dictionary6["planType"] = value9;
 					}

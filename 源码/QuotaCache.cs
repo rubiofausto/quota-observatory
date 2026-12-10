@@ -46,6 +46,17 @@ sealed class QuotaCache
         return percent>=0 && percent<=100;
     }
 
+    internal IEnumerable<KeyValuePair<string,Dictionary<string,object>>> Readings { get { return accounts; } }
+
+    internal void UpdateKnownPlan(string scope,string plan) {
+        Dictionary<string,object> saved;
+        if(!String.IsNullOrEmpty(scope) && !String.IsNullOrEmpty(plan) &&
+            accounts.TryGetValue(scope,out saved) && !Equals(Field(saved,"planType"),plan)) {
+            saved["planType"]=plan;
+            Save();
+        }
+    }
+
     internal static bool HasReading(Dictionary<string,object> data) {
         return Observed(data)!=DateTimeOffset.MinValue && (HasWindow(Field(data,"primary")) || HasWindow(Field(data,"secondary")));
     }

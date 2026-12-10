@@ -190,15 +190,15 @@ var accountStore = 'quota.accounts.v1';
 var backupKey = '';
 var boxBinding = 'quota.box.key';
 var boxKey = '';
-var accounts = [];
+var legacyAccounts = [];
 var snapshotOwner = '', snapshotStartedAt = 0, otherAccounts = [];
 var phoneAliasMessage = '';
 var shownSnapshotKey = '', turningSnapshotPage = null;
 if (!lanPanel) try {
     boxKey = localStorage.getItem(boxBinding) || '';
     var saved = JSON.parse(localStorage.getItem(accountStore));
-    if (Array.isArray(saved)) accounts = saved.filter(function(a){return a && a.key;}).slice(0,3);
-    var legacyBox = !boxKey && accounts.find(function(a){return a.key !== backupKey && typeof a.name === 'undefined';});
+    if (Array.isArray(saved)) legacyAccounts = saved.filter(function(a){return a && a.key;});
+    var legacyBox = !boxKey && legacyAccounts.find(function(a){return a.key !== backupKey && typeof a.name === 'undefined';});
     if (legacyBox) {
         boxKey = legacyBox.key;
         localStorage.setItem(boxBinding,boxKey);
@@ -206,25 +206,13 @@ if (!lanPanel) try {
 } catch (e) {}
 function accountName(account) {
     if (account.key === backupKey) return 'backup';
-    return account.key === boxKey ? 'BOX' : account.name || 'Codex 账号';
-}
-function recordAccount(data) {
-    if (!data.ok || data.cached || !data.accountKey || !data.at || (!data.primary && !data.secondary)) return;
-    var current = accounts.find(function(a){return a.key === data.accountKey;});
-    var name = data.accountName || (current && current.name) || '';
-    if (current && current.at === data.at && (current.name || '') === name) return;
-    var snapshot = {
-        key:data.accountKey, name:name,
-        at:data.at, primary:data.primary, secondary:data.secondary
-    };
-    accounts = [snapshot].concat(accounts.filter(function(a){return a.key !== data.accountKey;})).slice(0,3);
-    try { localStorage.setItem(accountStore,JSON.stringify(accounts)); } catch (e) {}
+    if (account.key === boxKey) return 'BOX';
+    var legacy = legacyAccounts.find(function(a){return a.key === account.key;});
+    return account.accountName || (legacy && legacy.name) || 'Codex 账号';
 }
 function showAccounts(data) {
     var name = data.displayName || '';
     if (!lanPanel) {
-        recordAccount(data);
-        var current = accounts.find(function(a){return a.key === data.accountKey;});
         var owner = data.accountKey || '';
         if (snapshotOwner !== owner) {
             snapshotOwner = owner;
@@ -233,8 +221,8 @@ function showAccounts(data) {
             shownSnapshotKey = '';
             finishSnapshotFlip();
         }
-        name = owner ? accountName(current || {key:owner,name:data.accountName}) : '';
-        otherAccounts = owner ? accounts.filter(function(a){return a.key !== owner;}) : [];
+        name = owner ? accountName({key:owner,accountName:data.accountName}) : '';
+        otherAccounts = owner ? data.backupAccounts || [] : [];
     }
     var alias = el('accountAlias');
     alias.textContent = name;

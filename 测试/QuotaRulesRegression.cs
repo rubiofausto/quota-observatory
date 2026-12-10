@@ -58,6 +58,23 @@ static class QuotaRulesRegression
         Check(!read(cache("legacy-file.json"),State("error"),"A").ContainsKey("primary"),"A file stamp acquired account ownership");
 
         var codex=app.GetType("CodexQuota",true);
+        var backups=codex.GetMethod("BackupAccounts",BindingFlags.Static|BindingFlags.NonPublic);
+        var updatePlan=cacheType.GetMethod("UpdateKnownPlan",member);
+        var subscriptions=cache("subscriptions.json");
+        string[] plans={"plus","free","pro","Go","unknown",null};
+        for(int i=0;i<plans.Length;i++) {
+            var quota=Quota("Account "+i,i,Now.AddMinutes(i));
+            if(plans[i]!=null)quota["planType"]=plans[i];
+            read(subscriptions,quota,i.ToString());
+        }
+        subscriptions=cache("subscriptions.json");
+        Func<string,Map[]> list=owner=>(Map[])backups.Invoke(null,new object[]{subscriptions,owner});
+        Check(String.Join(",",Array.ConvertAll(list("1"),entry=>(string)entry["key"]))=="3,2,0", "Free main did not retain all three paid backups");
+        Check(String.Join(",",Array.ConvertAll(list("0"),entry=>(string)entry["key"]))=="3,2", "Backups included the current or an unconfirmed account");
+        updatePlan.Invoke(subscriptions,new object[]{"3","free"});
+        subscriptions=cache("subscriptions.json");
+        Check(list("0").Length==1 && Cached(read(subscriptions,State("error"),"3")), "Downgrade must hide the backup and preserve its quota cache");
+
         var authKey=codex.GetMethod("ReadAuthAccountKey",BindingFlags.Static|BindingFlags.NonPublic);
         var auth=Path.Combine(work,"sample-auth.json");
         Func<string> key=()=>(string)authKey.Invoke(null,new object[]{auth});

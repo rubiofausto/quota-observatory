@@ -73,7 +73,10 @@ desktop.run([
 const reading = (extra = {}) => ({
     ok: true, at: new Date(now).toISOString(), primary: fiveHour, secondary: week, ...extra
 });
-const active = (key, name, extra = {}) => deliver(reading({ type: 'codex', accountKey: key, accountName: name, ...extra }));
+const betaBackup = reading({ key: 'B', accountName: 'Beta', planType: 'plus' });
+const active = (key, name, extra = {}) => deliver(reading({
+    type: 'codex', accountKey: key, accountName: name, backupAccounts: key === 'A' ? [betaBackup] : [], ...extra
+}));
 active('B', 'Beta');
 active('A', 'Alpha');
 for (const type of ['matchSchedule', 'network', 'networkScores', 'resetForecast', 'agentActivity', 'a-new-feature', undefined]) deliver({ type });
@@ -85,7 +88,7 @@ assert.deepEqual([desktop.text('left'), desktop.text('accountAlias')], [75, 'Bet
 active('A', 'Alpha', { ok: false, cached: true, state: 'error' });
 assert.deepEqual([desktop.text('left'), desktop.text('accountAlias'), desktop.context.otherAccounts.length], [11, 'Alpha', 1]);
 active('A', 'Alpha', { primary: null, secondary: null });
-assert(desktop.context.accounts.find(account => account.key === 'A').primary, 'Empty response overwrote account snapshot');
+assert.equal(desktop.context.otherAccounts[0].primary, fiveHour, 'Empty response lost the backup reading');
 active('A', 'Alpha', { ok: false, cached: true, state: 'error' });
 deliver(reading({ type: 'claude', state: 'waiting', ok: false, cached: true }));
 deliver(reading({ type: 'antigravity', state: 'ready' }));
@@ -171,6 +174,27 @@ desktop.context.showSnapshot({ name: 'Beta', primary: fiveHour, secondary: { res
 assert.equal(snapPanel.title, '周额度重置待更新');
 desktop.context.showSnapshot({ name: 'Beta', primary: fiveHour, secondary: null }, now);
 assert.equal(snapPanel.title, '周额度重置时间未知');
+
+desktop.run(part(panel, 'function updateAccountSnapshot(', 'function finishSnapshotFlip('));
+desktop.context.flipSnapshotPage = noop;
+let syncedSnapshot;
+desktop.context.webview.postMessage = message => {
+    assert(message.startsWith('phoneAlias:FREE:'));
+    syncedSnapshot = JSON.parse(message.slice('phoneAlias:FREE:'.length)).snapshot;
+};
+desktop.context.showAccounts({ accountKey: 'FREE', accountName: 'Free main', backupAccounts: [
+    betaBackup, reading({ key: 'C', accountName: 'Charlie' }), reading({ key: 'D', accountName: 'Delta' })
+] });
+assert.equal(desktop.text('accountAlias'), 'Free main');
+for (const [index, name] of ['Beta', 'Charlie', 'Delta'].entries()) {
+    desktop.context.updateAccountSnapshot(now + index * 10000);
+    assert.equal(snapName.textContent, name);
+    assert.equal(syncedSnapshot.name, name);
+}
+desktop.context.showAccounts({ accountKey: 'FREE', accountName: 'Free main', backupAccounts: [] });
+desktop.context.updateAccountSnapshot(now);
+assert.equal(snapPanel.hidden, true);
+assert.equal(syncedSnapshot, null);
 
 // Legacy iPad Safari JS & CSS compatibility guard
 const babelPath = path.resolve(__dirname, '../源码/tablet-build/node_modules/@babel/standalone');
