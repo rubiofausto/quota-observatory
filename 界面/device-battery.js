@@ -113,7 +113,7 @@
         main.appendChild(batteryPage);
 
         var pages=[quotaPage,batteryPage];
-        if(typeof window.createMatchPage==='function') {
+        if((!window.quotaOptions || window.quotaOptions.matches) && typeof window.createMatchPage==='function') {
             var matches=window.createMatchPage();
             matches.tab.innerHTML=tabInner('match',matches.tab.textContent || '比赛预告');
             tabs.appendChild(matches.tab);

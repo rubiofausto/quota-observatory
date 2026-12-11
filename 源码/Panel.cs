@@ -23,7 +23,7 @@ internal static class Program
 
 	public const string ProfileName = "QuotaPanel";
 
-	private const string InstanceName = "Local\\RubioQuotaPanel.1";
+	private const string InstanceName = "Local\\QuotaObservatory.Panel.1";
 
 	public const string OrbTitle = "余量观测台 · 悬浮球";
 
@@ -31,7 +31,7 @@ internal static class Program
 
 	private const int SwRestore = 9;
 
-	public static readonly int ActivateMessage = RegisterWindowMessage("RubioQuotaPanel.Activate.1");
+	public static readonly int ActivateMessage = RegisterWindowMessage("QuotaObservatory.Panel.Activate.1");
 
 	[DllImport("user32.dll")]
 	private static extern bool SetProcessDpiAwarenessContext(IntPtr context);
@@ -91,11 +91,21 @@ internal static class Program
 	}
 
 	[STAThread]
-	private static void Main()
+	private static void Main(string[] args)
 	{
+		int parent;
+		if (args.Length == 2 && args[0] == "--wait" && int.TryParse(args[1], out parent))
+		{
+			try
+			{
+				using (Process previous = Process.GetProcessById(parent))
+					if (!previous.WaitForExit(15000)) return;
+			}
+			catch (ArgumentException) { }
+		}
 		SetProcessDpiAwarenessContext(new IntPtr(-4));
 		bool createdNew;
-		using (Mutex mutex = new Mutex(true, "Local\\RubioQuotaPanel.1", out createdNew))
+		using (Mutex mutex = new Mutex(true, InstanceName, out createdNew))
 		{
 			if (!createdNew)
 			{
@@ -116,12 +126,13 @@ internal static class Program
 			}
 			Application.EnableVisualStyles();
 			Application.SetCompatibleTextRenderingDefault(false);
-			Screen screen = MonitorTarget.Find();
+			DesktopPreferences preferences = DesktopPreferences.Load();
+			Screen screen = MonitorTarget.Find(preferences.monitor);
 			if (screen == null)
 			{
 				screen = Screen.PrimaryScreen;
 			}
-			Application.Run(new PanelWindow(screen, !screen.Primary));
+			Application.Run(new PanelWindow(screen, !screen.Primary, preferences));
 		}
 	}
 }
@@ -140,7 +151,11 @@ internal sealed class PanelWindow : Form
 
 	private readonly Timer dotaStartTimer = new Timer();
 
-	private readonly MatchSchedule matchSchedule = CreateMatchSchedule();
+	private readonly DesktopPreferences preferences;
+
+	private readonly MatchSchedule matchSchedule;
+
+	private bool updating;
 
 	private readonly Queue<Tuple<ScheduledMatch, bool>> matchNotices = new Queue<Tuple<ScheduledMatch, bool>>();
 
@@ -389,8 +404,10 @@ internal sealed class PanelWindow : Form
 		return new MatchSchedule(Path.Combine(path, "match-reminders.json"));
 	}
 
-	public PanelWindow(Screen screen, bool fullscreen)
+	public PanelWindow(Screen screen, bool fullscreen, DesktopPreferences preferences)
 	{
+		this.preferences = preferences;
+		matchSchedule = preferences.matches ? CreateMatchSchedule() : null;
 		isFullscreen = fullscreen;
 		Text = "余量观测台";
 		base.StartPosition = FormStartPosition.Manual;
@@ -429,7 +446,7 @@ internal sealed class PanelWindow : Form
 		agentTimer.Interval = 1000;
 		agentTimer.Tick += async delegate
 		{
-			ShowMatchReminders();
+			if (preferences.matches) ShowMatchReminders();
 			ReadAgentActivity();
 			RefreshFloatingQuota();
 			await CheckClaudeCache();
@@ -546,18 +563,43 @@ internal sealed class PanelWindow : Form
 				{
 					args.Cancel = !args.Uri.StartsWith("https://quota-panel.local/index.html", StringComparison.Ordinal);
 				};
-				string deviceScript = Path.Combine(Application.StartupPath, "界面", "device-battery.js");
+				if (preferences.lan && preview == null)
+					preview = LanPreview.TryStart(preferences.matches ? (Action)RequestTabletMatchRefresh : null, preferences);
+				string optionsScript = File.ReadAllText(Path.Combine(uiDir, "desktop-options.js"), Encoding.UTF8);
+				await core.AddScriptToExecuteOnDocumentCreatedAsync(preferences.Script(preview) + optionsScript);
+				string deviceScript = Path.Combine(uiDir, "device-battery.js");
 				if (File.Exists(deviceScript))
 				{
 					await core.AddScriptToExecuteOnDocumentCreatedAsync(File.ReadAllText(deviceScript, Encoding.UTF8));
 				}
 				core.WebMessageReceived += async delegate(object sender, CoreWebView2WebMessageReceivedEventArgs args)
 				{
+					if (!args.Source.StartsWith("https://quota-panel.local/index.html", StringComparison.Ordinal)) return;
 					string command = args.TryGetWebMessageAsString();
+					if (command.StartsWith("preferences:", StringComparison.Ordinal))
+					{
+						if (updating) return;
+						try
+						{
+							if (preferences.Save(command.Substring("preferences:".Length), this)) PortableUpdate.Restart();
+						}
+						catch (Exception)
+						{
+							MessageBox.Show(this, "无法保存设置或重启，请检查本机目录权限。", Text);
+						}
+						return;
+					}
 					switch (command)
 					{
+					case "checkUpdate":
+						if (updating) break;
+						updating = true;
+						try { await PortableUpdate.Check(this, SendUpdateStatus); }
+						finally { updating = false; }
+						break;
 					case "matchScheduleOpen":
 					case "matchScheduleClose":
+						if (!preferences.matches) break;
 						matchPageOpen = command == "matchScheduleOpen";
 						UpdateMatchRefreshInterval();
 						if (matchPageOpen)
@@ -609,18 +651,17 @@ internal sealed class PanelWindow : Form
 						{
 							WatchAccount();
 							timer.Start();
-							networkTimer.Start();
+							if (preferences.network) networkTimer.Start();
 							agentTimer.Start();
-							matchRefreshTimer.Start();
-							dotaStartTimer.Start();
+							if (preferences.matches) matchRefreshTimer.Start();
+							if (preferences.matches) dotaStartTimer.Start();
 							ReadAgentActivity();
-							preview = LanPreview.TryStart(RequestTabletMatchRefresh);
 							UpdateMobileData();
-							PublishMatchSchedule();
+							if (preferences.matches) PublishMatchSchedule();
 							claudeTimer.Start();
 							antigravityTimer.Start();
 							grokTimer.Start();
-							await Task.WhenAll(UpdateQuota(), CheckNetwork(), ReadClaudeQuota(), ReadAntigravityQuota(), ReadGrokQuota(), ReadResetForecast(), matchSchedule.Refresh(PublishMatchSchedule));
+							await Task.WhenAll(UpdateQuota(), CheckNetwork(), ReadClaudeQuota(), ReadAntigravityQuota(), ReadGrokQuota(), ReadResetForecast(), preferences.matches ? matchSchedule.Refresh(PublishMatchSchedule) : Task.FromResult(false));
 						}
 						break;
 					}
@@ -711,6 +752,12 @@ internal sealed class PanelWindow : Form
 			browser.Dispose();
 			Application.ExitThread();
 		};
+	}
+
+	private void SendUpdateStatus(string text, bool busy)
+	{
+		if (!IsDisposed && !Disposing && browser.CoreWebView2 != null)
+			browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new { type = "updateStatus", text, busy }));
 	}
 
 	private void PublishMatchSchedule()
@@ -1672,7 +1719,7 @@ internal sealed class PanelWindow : Form
 
 	private async Task CheckNetwork()
 	{
-		if (checkingNetwork || base.IsDisposed)
+		if (!preferences.network || checkingNetwork || base.IsDisposed)
 		{
 			return;
 		}
@@ -1763,7 +1810,7 @@ internal sealed class PanelWindow : Form
 
 	private async Task ReadResetForecast()
 	{
-		if (readingResetForecast || base.IsDisposed || base.Disposing)
+		if (!preferences.network || readingResetForecast || base.IsDisposed || base.Disposing)
 		{
 			return;
 		}
@@ -2344,11 +2391,12 @@ static class MonitorTarget
     }
     [DllImport("user32.dll",CharSet=CharSet.Unicode)]
     static extern bool EnumDisplayDevices(string name,int index,ref Device device,int flags);
-    public static Screen Find() {
+    public static Screen Find(string monitor) {
+        if (String.IsNullOrWhiteSpace(monitor)) return null;
         foreach (var screen in Screen.AllScreens) {
             var device=new Device(); device.cb=Marshal.SizeOf(device);
             if (EnumDisplayDevices(screen.DeviceName,0,ref device,1) &&
-                device.id.IndexOf("#IPS2021#",StringComparison.OrdinalIgnoreCase)>=0) return screen;
+                device.id.IndexOf("#"+monitor+"#",StringComparison.OrdinalIgnoreCase)>=0) return screen;
         }
         return null;
     }

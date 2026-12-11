@@ -1,6 +1,12 @@
 function el(id){return document.getElementById(id);}
 var webview=window.chrome && window.chrome.webview;
 var lanPanel=document.body.classList.contains('lan-panel');
+var networkDisabled=window.quotaOptions && !window.quotaOptions.network;
+var mainlandWarning=window.quotaOptions && window.quotaOptions.mainlandWarning;
+if(networkDisabled){
+    document.body.classList.add('network-disabled');
+    el('geo').textContent=lanPanel?'电脑端未开启联网检测':'联网检测已关闭，可在调色盘菜单中开启';
+}
 if (!lanPanel || document.body.classList.contains('tablet-tabs')) el('networkScores').hidden=false;
 function localTime(date){return ('0'+date.getHours()).slice(-2)+':'+('0'+date.getMinutes()).slice(-2);}
 function resetTime(win, now, estimated){
@@ -417,7 +423,7 @@ function showCheck(id, check, hasExit, pending) {
     check = check || {};
     var label = pending ? '检测中' : '未取得结果';
     var tone = '';
-    var dnsInChina = id === 'dns' && (/^cn$/i.test(check.regionCode) || check.note === '中国DNS');
+    var dnsInChina = mainlandWarning && id === 'dns' && (/^cn$/i.test(check.regionCode) || check.note === '中国DNS');
     if (id === 'dns' && (dnsInChina || check.state === '可能泄露')) {
         label = '⚠ DNS 不安全';
         tone = 'danger';
@@ -508,6 +514,7 @@ var networkRevision = 0;
 var fullCheckRunning = false;
 var readingExit = false;
 function showConnection(state) {
+    if (networkDisabled) return;
     if (!navigator.onLine) state = 'offline';
     var icon = el('networkIcon');
     icon.dataset.state = state;
@@ -515,6 +522,7 @@ function showConnection(state) {
     icon.setAttribute('aria-label',icon.title);
 }
 function renderNetwork(message) {
+    if (networkDisabled) return;
     var r = message.result || {};
     var pending = message.state === 'checking';
     fullCheckRunning = pending;
@@ -526,7 +534,7 @@ function renderNetwork(message) {
     if (typeof Intl !== 'undefined' && Intl.DisplayNames && /^[a-z]{2}$/i.test(r.regionCode || '')) {
         country = new Intl.DisplayNames('zh-CN',{type:'region'}).of(r.regionCode.toUpperCase());
     }
-    var mainland = r.ip && /^(CN|China|Mainland China|中国|中国大陆)$/i.test(r.regionCode || country);
+    var mainland = mainlandWarning && r.ip && /^(CN|China|Mainland China|中国|中国大陆)$/i.test(r.regionCode || country);
     var origin = el('country').parentElement;
     if (pending && origin.classList.contains('mainland')) {
         el('geo').textContent = '上次检测为中国大陆出口，正在复查…';
@@ -693,6 +701,8 @@ if (!lanPanel) {
         el('close').onclick=function(){webview.postMessage('close');};
         webview.postMessage('ready');
     }
+}
+if (!lanPanel && !networkDisabled) {
     setInterval(watchExit,30000);
     addEventListener('online',function(){ networkRevision++; showConnection('checking'); watchExit(); });
     addEventListener('offline',function(){ networkRevision++; showConnection('offline'); renderNetworkScores({state:'offline'}); });

@@ -1,34 +1,61 @@
-# 余量观测台
+# 余量观测台 · Windows 测试版
 
-Windows 桌面额度看板。首页显示最近切到的两个 Agent，在这两个窗口之间来回切换时，卡片位置保持稳定。鼠标滚轮可翻到第二页，也可把额度面板缩成桌面悬浮球。Windows 桌面端还有键鼠电量页，显示系统或设备能读出的电量。
+在一个窗口里查看 Codex、Claude、Antigravity 和 Grok Bot 的剩余额度。首页显示最近使用的两个应用，滚轮可以翻页。也可以切换为桌面悬浮球，或查看支持的键鼠电量。
 
-## 下载和使用
+**[下载 v0.4.0 测试版 · Windows x64 ZIP](https://github.com/rubiofausto/quota-observatory-windows/releases/download/v0.4.0/quota-observatory-win-x64.zip)**　·　[全部版本](https://github.com/rubiofausto/quota-observatory-windows/releases)　·　[反馈问题](https://github.com/rubiofausto/quota-observatory-windows/issues)
 
-**[下载 Windows 10 / 11 64 位便携版（ZIP）](https://github.com/rubiofausto/quota-observatory/releases/latest/download/quota-observatory-win-x64.zip)**　·　[查看发布记录](https://github.com/rubiofausto/quota-observatory/releases)
+目前仍在优化。第三方客户端更新、缓存延迟或网络不可用都可能影响读数。预计重置时间仅供参考，请以对应客户端为准。反馈前请遮挡账号、IP 和设备信息，不要上传登录文件或完整日志。
 
-1. 下载 `quota-observatory-win-x64.zip`。如果已经拿到压缩包，直接从第 2 步开始。GitHub 上的 `Source code` 和 `Code → Download ZIP` 只提供源码。
-2. 右键压缩包，选择「全部解压缩」。打开解压后的文件夹，双击 **余量观测台.exe**。请把程序、`界面` 文件夹和 DLL 文件放在一起。
-3. 在本机登录你使用的 AI 客户端，观测台会读取对应账号的额度。无需安装 Git 或编译工具。
+## 第一次使用
 
-如果电脑提示缺少 WebView2，请安装[微软 WebView2 运行组件](https://developer.microsoft.com/microsoft-edge/webview2/#download)（Evergreen Bootstrapper），再打开观测台。
+1. 在 Windows 10 或 11 的 64 位电脑上下载 `quota-observatory-win-x64.zip`。GitHub 的 `Source code` 和 `Code → Download ZIP` 提供的是源码。
+2. 右键 ZIP，选择「全部解压缩」。放在你有写入权限的独立文件夹，保留 `界面` 文件夹和 DLL，双击 **余量观测台.exe**。
+3. 在本机登录你使用的 AI 客户端。无需在观测台输入账号密码，也无需安装 Git 或编译工具。
 
-> **局域网提醒**　观测台启动时会尝试开启手机和平板看板。同一子网内能连到电脑 18080 端口的设备无需密码即可查看额度和网络检测结果。请只在可信网络中使用。
+如果电脑缺少 WebView2，请安装[微软 WebView2 运行组件](https://developer.microsoft.com/microsoft-edge/webview2/#download)（Evergreen Bootstrapper）。
 
-## 连接 Agent
-
-| Agent | 使用方式 |
+| 应用 | 读取条件 |
 | --- | --- |
-| Codex | 在本机登录 Codex。观测台需要能找到 Codex CLI 的 `codex.exe`，可用 `codex --version` 检查。 |
-| Claude | 登录 Claude 桌面客户端。观测台在后台读取桌面端的本地用量缓存。首次同步时，可以在 Claude 里打开「设置 → 用量」。读到当前账号的套餐后，观测台会按账号和工作区保存，直到读到新的套餐信息。能识别的 Claude Code 终端窗口可以参与首页排序。 |
-| Antigravity | 打开并登录本机 Antigravity 客户端。 |
-| Grok Bot | 登录本机 Grok Bot 桌面客户端。观测台读取 `%AppData%\Grok Bot\desktop-status.json` 的登录状态（`signedIn`），并读取 `%AppData%\Grok Bot\sand-client-persistence\` 下的周用量缓存（`weekly-usage.cache`）。周额度的已用比例和重置时间显示在 Grok 卡上；Grok 没有 5 小时额度，主环按 100% 显示。启动时、每 5 分钟以及缓存文件变化时读取。桌面窗口可以参与首页排序。手机页的 Grok 卡目前仍显示「待接入」。 |
+| Codex | 本机已登录，并能找到命令行程序 `codex.exe`。可用 `codex --version` 检查。 |
+| Claude | 登录 Claude 桌面端，使用本地用量历史和缓存。首次同步可在客户端打开「设置 → 用量」。工作区不明确时可能暂不显示。 |
+| Antigravity | 客户端正在运行并已登录。观测台连接本机客户端的服务。 |
+| Grok Bot | 登录桌面客户端，读取本地登录状态和周用量缓存。手机端暂不支持完整显示。 |
 
-观测台沿用本机 Agent 的登录状态。网络出口检测会访问 `ip.net.coffee` 和 `claude.ai`。网络环境评分来自 IPPure，参考重置预报来自 UsageReset，比赛预告使用 ESPN 和 ollo.gg 的数据。手机和平板可以在同一可信局域网中访问 `http://电脑的局域网IP:18080`，浏览器可看到这台电脑的额度和网络检测结果。
+## 调色盘菜单
 
-首次同步时，Claude 的用量缓存可能先返回额度，稍后才返回套餐。同时缓存了多个工作区且无法确认当前工作区时，观测台暂不显示 Claude 数据。
+点击电脑看板上日期左边的调色盘。下面三项默认关闭，可按需勾选，再点「保存并重启」。
 
-## 从源码打包
+- **比赛预告和提醒**　从 ESPN 和 ollo.gg 获取部分足球和 Dota 2 赛事。当前使用预选队伍和北京时间，暂不支持自选队伍。
+- **联网检测和重置预报**　访问 ip.net.coffee、claude.ai、IPPure 和 UsageReset。这些服务会看到访问请求的网络地址。评分和预报仅供参考。
+- **iPhone / iPad 看板**　开启前请阅读下方的局域网说明。
 
-克隆仓库后，在仓库目录打开 Windows PowerShell，运行 `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1`。生成的便携包位于 `dist/quota-observatory-win-x64.zip`。
+默认在主屏幕打开，无需指定显卡。蓝牙电量取决于 Windows 和设备上报情况。USB 接收器仅适配部分型号，例如 Razer DeathAdder V2 X HyperSpeed 和迈从 K99 V2。
 
-便携包内的 `libzstd.dll` 来自 [Zstandard v1.6.0 的 Windows x64 发布包](https://github.com/meta/zstd/releases/tag/v1.6.0)，并随包附上 BSD 许可证。
+## 连接 iPhone 和 iPad
+
+**只在可信网络开启。** 看板使用未加密的 HTTP，同一子网内能连接电脑 18080 端口的设备无需密码即可查看账号显示名、额度、设备信息和已开启的网络检测结果。请勿将端口暴露到公网。
+
+1. 电脑和手机或平板连接同一家庭网络。开启看板并重启后，再次点击电脑端的调色盘。
+2. 在 Safari 中输入菜单实际显示的完整地址，包括开头的 `http://` 和末尾的 `:18080`。电脑端需要保持运行。
+3. 可以从 Safari 分享菜单添加到主屏幕。电脑换网络后重启看板，并重新核对地址。若无法连接，检查是否处于访客网络、设备隔离或防火墙限制下。
+
+## 更新与本机数据
+
+- 点击「检查更新」才会向 GitHub 查询公开版本，包含测试版。确认后下载、核对 SHA-256 校验值，备份变动文件并重启。旧文件在程序旁的 `备份-日期时间-编号` 目录中。写入失败时程序会尝试恢复原文件。
+- 需要手动更新时，先退出程序，再用新版完整 ZIP 解压覆盖。还原旧版本可重新解压对应的完整 ZIP。
+- 功能开关、历史缓存和窗口位置等保存在当前 Windows 用户的 `%LOCALAPPDATA%\QuotaPanel`，更新不会将这些文件替换。分享时请只分享发布页提供的 ZIP。
+
+## 从源码构建
+
+在 Windows x64 上，安装 .NET Framework 4.8 和 Node.js（回归测试使用），在项目根目录运行以下 PowerShell 命令。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\测试\RunQuotaRegression.ps1 -Executable .\dist\余量观测台.exe
+```
+
+便携包输出到 `dist\quota-observatory-win-x64.zip`。请完整解压后运行。
+
+## 许可
+
+本项目原创代码采用 [MIT 许可](LICENSE)。WebView2 和 Zstandard 分别附有[微软许可](源码/WebView2-LICENSE.txt)和 [Zstandard 许可](源码/Zstandard-LICENSE.txt)。部分 USB 接收器通信格式参考 [BrimDeck](https://github.com/MoFeng2223/BrimDeck/blob/v1.3.3/src/BrimDeck.Core/DeviceProtocols.cs)。第三方品牌和标识归各自权利人所有。本项目与所支持的 AI 服务商无官方关联。

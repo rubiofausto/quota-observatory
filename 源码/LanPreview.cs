@@ -18,6 +18,7 @@ sealed class LanPreview : IDisposable
     readonly byte[] address;
     readonly byte[] mask;
     readonly string host;
+    internal string Url { get { return "http://"+host; } }
     readonly byte[] tabletPage;
     readonly byte[] enhancedTabletPage;
     readonly Dictionary<string,Tuple<string,byte[]>> tabletAssets;
@@ -32,7 +33,7 @@ sealed class LanPreview : IDisposable
     readonly byte[] panelCss, panelScript, quotaDisplayScript, matchCss, matchScript, lanCss, lanScript;
     public volatile byte[] MobileData;
 
-    LanPreview(IPAddress local,IPAddress subnetMask,Action requestMatchRefresh) {
+    LanPreview(IPAddress local,IPAddress subnetMask,Action requestMatchRefresh,DesktopPreferences preferences) {
         address=local.GetAddressBytes();
         mask=subnetMask.GetAddressBytes();
         host=local+":"+Port;
@@ -61,6 +62,8 @@ sealed class LanPreview : IDisposable
             {"/tablet/devices/mchose-k99-v2.png",Asset("TabletBattery.keyboard.png","image/png")}
         };
         var html=File.ReadAllText(Path.Combine(ui,"index.html"),Encoding.UTF8);
+        var flags=new {matches=preferences.matches,network=preferences.network,mainlandWarning=preferences.mainlandWarning};
+        html=html.Replace("</head>","<script>window.quotaOptions="+new JavaScriptSerializer().Serialize(flags)+";</script></head>");
         using(var sha=SHA256.Create()) {
             using(var ms=new MemoryStream()) {
                 var parts=new[]{
@@ -98,7 +101,7 @@ sealed class LanPreview : IDisposable
         Task.Run((Action)Serve);
     }
 
-    public static LanPreview TryStart(Action requestMatchRefresh) {
+    public static LanPreview TryStart(Action requestMatchRefresh,DesktopPreferences preferences) {
         try {
             foreach(var adapter in NetworkInterface.GetAllNetworkInterfaces()) {
                 if(adapter.OperationalStatus!=OperationalStatus.Up)continue;
@@ -109,7 +112,7 @@ sealed class LanPreview : IDisposable
                         if(local.Address.AddressFamily!=AddressFamily.InterNetwork)continue;
                         var ip=local.Address.GetAddressBytes();
                         if(ip[0]==10 || (ip[0]==172 && ip[1]>=16 && ip[1]<=31) || (ip[0]==192 && ip[1]==168))
-                            return new LanPreview(local.Address,local.IPv4Mask,requestMatchRefresh);
+                            return new LanPreview(local.Address,local.IPv4Mask,requestMatchRefresh,preferences);
                     }
                 }
             }
@@ -215,7 +218,8 @@ sealed class LanPreview : IDisposable
                 break;
             case "/tablet/battery": data=await batteryData.Read(); break;
             case "/tablet/matches":
-                if(requestMatchRefresh!=null)requestMatchRefresh();
+                if(requestMatchRefresh==null) { Send(stream,"404 Not Found","text/plain",null); return; }
+                requestMatchRefresh();
                 data=MatchData;
                 break;
             default: Send(stream,"404 Not Found","text/plain",null); return;

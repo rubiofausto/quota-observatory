@@ -529,3 +529,13 @@ html[data-theme="brutal"], [data-theme="brutal"] body, [data-theme="brutal"] mai
 [data-theme="brutal"] .safe[data-tone="clear"] { color: #111111; background: #6ee7b7; border-color: #111111; }
 [data-theme="brutal"] .safe[data-tone="warning"] { color: #111111; background: #ffe14d; border-color: #111111; }
 [data-theme="brutal"] .safe[data-tone="danger"] { color: #ffffff; background: #ff6b6b; border-color: #111111; }
+
+.desktop-options label { display:flex; align-items:center; gap:8px; padding:8px 10px; font-size:14px; cursor:pointer; }
+.desktop-options input { margin:0; width:16px; height:16px; accent-color:#56b9b1; }
+.desktop-options p { white-space:pre-line; margin:5px 10px 8px; font-size:13px; line-height:1.55; overflow-wrap:anywhere; user-select:text; }
+.desktop-options p:empty,.desktop-options button[hidden] { display:none; }
+.desktop-options .theme-option { height:34px; justify-content:center; border-color:currentColor; }
+.desktop-options button:disabled { opacity:.5; }
+
+.network-disabled #networkIcon, .network-disabled .check-top, .network-disabled #networkScores,
+.network-disabled .route .origin { display:none; }

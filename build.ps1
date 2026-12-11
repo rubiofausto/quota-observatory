@@ -46,10 +46,11 @@ try {
         $path = Join-Path $root $license
         if (Test-Path $path) { $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $path, (Split-Path $license -Leaf)) }
     }
-    $files = @('Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll', 'libzstd.dll', 'README.md')
+    $files = @('Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll', 'libzstd.dll', 'README.md', 'LICENSE')
     $ui = Join-Path $root '界面'
     $files += Get-ChildItem -LiteralPath $ui -File -Recurse | ForEach-Object {
-        $_.FullName.Substring($root.Length + 1).Replace('\', '/')
+        $name = $_.FullName.Substring($root.Length + 1).Replace('\', '/')
+        if ($name -cmatch '^界面/(?:devices/|orbs/)?[a-zA-Z0-9_-]+\.(?:js|css|html|png|webp)$') { $name }
     }
     foreach ($file in $files) {
         $path = Join-Path $root $file

@@ -21,9 +21,50 @@ static class QuotaRulesRegression
     static bool Cached(Map result) {return result.ContainsKey("cached") && Equals(result["cached"],true);}
     static int Used(Map result) {return Convert.ToInt32(((Map)result["primary"])["usedPercent"]);}
 
+    static void CheckPortable(Assembly app,string work) {
+        const BindingFlags flags=BindingFlags.Static|BindingFlags.NonPublic;
+        var prefs=app.GetType("DesktopPreferences",true);
+        var defaults=Activator.CreateInstance(prefs);
+        foreach(var key in new[]{"network","lan","matches","mainlandWarning"})
+            Check(Equals(prefs.GetProperty(key).GetValue(defaults),false),"Unexpected default: "+key);
+        var update=app.GetType("PortableUpdate",true);
+        var find=update.GetMethod("Find",flags);
+        Func<string,object> lookup=json=>find.Invoke(null,new object[]{json});
+        var package=Path.Combine(Path.GetDirectoryName(app.Location),"quota-observatory-win-x64.zip");
+        if(!File.Exists(package))return;
+        var data=File.ReadAllBytes(package);
+        string digest;
+        using(var sha=System.Security.Cryptography.SHA256.Create())
+            digest="sha256:"+BitConverter.ToString(sha.ComputeHash(data)).Replace("-","").ToLowerInvariant();
+        var release="[{\"tag_name\":\"v99.0.0\",\"prerelease\":true,\"draft\":false,\"assets\":[{"+
+            "\"name\":\"quota-observatory-win-x64.zip\",\"digest\":\""+digest+"\",\"browser_download_url\":"+
+            "\"https://github.com/rubiofausto/quota-observatory-windows/releases/download/v99.0.0/quota-observatory-win-x64.zip\"}]}]";
+        Check(lookup(release)!=null && lookup(release.Replace("false","true"))==null &&
+            lookup(release.Replace("v99.","v0."))==null,"Release channel selection");
+        var apply=update.GetMethod("Apply",flags);
+        var target=Path.Combine(work,"portable");
+        Directory.CreateDirectory(target);
+        var original=Path.Combine(target,"余量观测台.exe");
+        var other=Path.Combine(target,"personal.txt");
+        File.WriteAllText(original,"previous");
+        File.WriteAllText(other,"original");
+        Action<string,Action> install=(hash,restart)=>apply.Invoke(null,new object[]{data,hash,target,restart});
+        try {install("sha256:bad",()=>{});Check(false,"Accepted altered package");}
+        catch(TargetInvocationException ex) {Check(ex.InnerException is InvalidDataException,"Wrong digest failure");}
+        try {install(digest,()=>{throw new IOException("simulate failure");});Check(false,"Expected rollback");}
+        catch(TargetInvocationException ex) {Check(ex.InnerException.Message=="simulate failure","Unexpected install error "+ex.InnerException);}
+        Check(File.ReadAllText(original)=="previous" && !File.Exists(Path.Combine(target,"界面","panel.js")),"Rollback failed");
+        bool restarted=false;
+        install(digest,()=>{restarted=true;});
+        Check(restarted && File.ReadAllText(other)=="original" && File.Exists(Path.Combine(target,"界面","desktop-options.js")) &&
+            new FileInfo(original).Length==new FileInfo(app.Location).Length,"Portable update failed");
+        Console.WriteLine("PASS: private defaults, release selection, checksum, update and rollback.");
+    }
+
     static void Main(string[] args) {
         var app=Assembly.LoadFrom(args[0]);
         var work=args[1];
+        CheckPortable(app,work);
         var cacheType=app.GetType("QuotaCache",true);
         const BindingFlags member=BindingFlags.Instance|BindingFlags.NonPublic;
         var constructor=cacheType.GetConstructor(member,null,new[]{typeof(string)},null);

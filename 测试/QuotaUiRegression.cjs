@@ -18,6 +18,7 @@ assert(mobile.includes('<script src="quota-display.js"></script>'));
 new vm.Script(panel);
 new vm.Script(lanPanel);
 new vm.Script(deviceBattery);
+new vm.Script(read('desktop-options.js'));
 new vm.Script(matchSchedule);
 for (const block of mobile.matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(block[1]);
 
