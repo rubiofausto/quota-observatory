@@ -57,6 +57,7 @@ static class ClaudePlanTests
             SqlCacheHistory(root,cache);
             Forecasts(root);
             BackfillForecasts(root);
+            CalibratedWeeklyReset(root);
             Console.WriteLine("Claude checks passed");
             return 0;
         } catch(Exception error) {
@@ -265,6 +266,29 @@ static class ClaudePlanTests
     }
     static string PersonalPlan(string account,string org,string tier,DateTime at) {
         return "{\"account\":\""+account+"\",\"organization\":\""+org+"\",\"planType\":\""+tier+"\",\"at\":\""+at.ToString("o")+"\"}";
+    }
+    static void CalibratedWeeklyReset(string root) {
+        Profile(root,Account);
+        var plan=Path.Combine(root,"calibration-plan.json");
+        var setting=Path.Combine(root,ClaudeDesktopQuota.WeeklyResetName);
+        var history=Path.Combine(root,ClaudeDesktopQuota.HistoryName);
+        History(history,Sample(Recent.AddSeconds(-1),Org,"{\"fh\":4,\"sd\":70}"),
+            Sample(Recent,Org,"{\"fh\":5,\"sd\":0}"));
+        var zone=TimeZoneInfo.FindSystemTimeZoneById("Pacific Standard Time");
+        var at=TimeZoneInfo.ConvertTime(new DateTimeOffset(Recent),zone);
+        var next=at.Date.AddDays(((int)DayOfWeek.Wednesday+7-(int)at.DayOfWeek)%7).AddHours(10);
+        if(next<=at.DateTime)next=next.AddDays(7);
+        var expected=new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(next,zone)).ToUnixTimeSeconds();
+        foreach(var scope in new[]{new[]{Account,Org},new[]{OtherAccount,Org},new[]{Account,OtherOrg}}) {
+            File.WriteAllText(setting,"{\"account\":\""+scope[0]+"\",\"organization\":\""+scope[1]+
+                "\",\"weekday\":3,\"time\":\"10:00\",\"timeZone\":\"Pacific Standard Time\"}");
+            var data=Read(new ClaudeDesktopQuota(plan),root,0);
+            CheckUsage(data,5.0,0.0);
+            CheckForecast(data,"primary",null,"Weekly calibration does not affect the five-hour window");
+            CheckForecast(data,"secondary",scope[0]==Account && scope[1]==Org?expected:
+                new DateTimeOffset(Recent).AddDays(7).ToUnixTimeSeconds(),
+                "Only a matching account and organization may use the fixed weekly reset");
+        }
     }
     static void Put(byte[] data,int offset,uint value) {Buffer.BlockCopy(BitConverter.GetBytes(value),0,data,offset,4);}
 }

@@ -15,6 +15,7 @@ sealed class ClaudeDesktopQuota
 {
     const int BlockHeaderSize=8192, EntrySize=256, MaxUsageSize=64*1024, MaxHistorySize=1024*1024;
     internal const string HistoryName="plan-usage-history.json";
+    internal const string WeeklyResetName="claude-weekly-reset.json";
     const uint BlockMagic=0xC104CAC3;
     const int SimpleRecordSize=24, MaxSimpleKeySize=512;
     const ulong SimpleHeaderMagic=0xfcfb6d1ba7725c30, SimpleFooterMagic=0xf4fa6f45970d41d8;
@@ -31,6 +32,7 @@ sealed class ClaudeDesktopQuota
     int accountRevision=-1;
     volatile CacheEntry[] observed=new CacheEntry[0];
     readonly string planPath;
+    readonly JsonObject weeklyReset;
     JsonObject savedPlan;
     bool recoverPlan, planNeedsSave;
 
@@ -39,6 +41,7 @@ sealed class ClaudeDesktopQuota
     internal ClaudeDesktopQuota(string planPath) {
         this.planPath=planPath;
         savedPlan=ReadSavedPlan();
+        weeklyReset=ReadLocalJson(Path.Combine(Path.GetDirectoryName(planPath),WeeklyResetName));
         recoverPlan=savedPlan==null;
     }
 
@@ -84,16 +87,20 @@ sealed class ClaudeDesktopQuota
             default: return null;
         }
     }
-    JsonObject ReadSavedPlan() {
+    static JsonObject ReadLocalJson(string path) {
         try {
-            using(var stream=Open(planPath))using(var reader=new StreamReader(stream)) {
+            using(var stream=Open(path))using(var reader=new StreamReader(stream)) {
                 if(stream.Length>4096)return null;
-                var plan=Json.DeserializeObject(reader.ReadToEnd()) as JsonObject;
-                var name=Field(plan,"planType") as string;
-                if(name=="Free" || name=="Pro" || name=="Max" || name=="Ultra" || name=="Team" || name=="Enterprise")
-                    if(Field(plan,"account") is string && Field(plan,"organization") is string && Date(Field(plan,"at")).HasValue)return plan;
+                return Json.DeserializeObject(reader.ReadToEnd()) as JsonObject;
             }
         } catch(IOException) {} catch(UnauthorizedAccessException) {} catch(ArgumentException) {} catch(InvalidOperationException) {}
+        return null;
+    }
+    JsonObject ReadSavedPlan() {
+        var plan=ReadLocalJson(planPath);
+        var name=Field(plan,"planType") as string;
+        if(name=="Free" || name=="Pro" || name=="Max" || name=="Ultra" || name=="Team" || name=="Enterprise")
+            if(Field(plan,"account") is string && Field(plan,"organization") is string && Date(Field(plan,"at")).HasValue)return plan;
         return null;
     }
     string RememberPlan(string current, string organization, Response response) {
@@ -379,8 +386,8 @@ sealed class ClaudeDesktopQuota
         Guid organizationId;
         if(!Guid.TryParseExact(organization,"D",out organizationId))return State("error");
         var used=Field(latest,"u") as JsonObject;
-        var data=Reading(Window(Number(Field(used,"fh")),300,null),Window(Number(Field(used,"sd")),10080,null),
-            DateTimeOffset.FromUnixTimeMilliseconds(latestTime),now);
+        var at=DateTimeOffset.FromUnixTimeMilliseconds(latestTime);
+        var data=Reading(Window(Number(Field(used,"fh")),300,null),Window(Number(Field(used,"sd")),10080,null),at,now);
         if(!Equals(data["state"],"error")) {
             data["organization"]=organizationId.ToString("D");
             string plan=RememberPlan(current,organization,null);
@@ -392,8 +399,26 @@ sealed class ClaudeDesktopQuota
             if((plan=="Free" || plan=="Pro" || plan=="Max" || plan=="Ultra") &&
                 planAt.HasValue && planAt.Value<historySince)historySince=planAt.Value;
             EstimateHistory(data,samples,organizationId.ToString("D"),historySince.ToUnixTimeMilliseconds(),latestTime);
+            ApplyWeeklyReset(data,current,organizationId.ToString("D"),at);
         }
         return data;
+    }
+    void ApplyWeeklyReset(JsonObject data,string current,string organization,DateTimeOffset at) {
+        var window=Field(data,"secondary") as JsonObject;
+        if(window==null || !Equals(Field(weeklyReset,"account"),current) ||
+            !Equals(Field(weeklyReset,"organization"),organization))return;
+        var weekday=Field(weeklyReset,"weekday");
+        var zoneName=Field(weeklyReset,"timeZone") as string;
+        TimeSpan time;
+        if(!(weekday is int) || (int)weekday<0 || (int)weekday>6 || String.IsNullOrEmpty(zoneName) ||
+            !TimeSpan.TryParseExact(Field(weeklyReset,"time") as string,@"hh\:mm",CultureInfo.InvariantCulture,out time))return;
+        try {
+            var zone=TimeZoneInfo.FindSystemTimeZoneById(zoneName);
+            var local=TimeZoneInfo.ConvertTime(at,zone);
+            var next=local.Date.AddDays(((int)weekday+7-(int)local.DayOfWeek)%7).Add(time);
+            if(next<=local.DateTime)next=next.AddDays(7);
+            window["estimatedResetsAt"]=new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(next,zone)).ToUnixTimeSeconds();
+        } catch(TimeZoneNotFoundException) {} catch(InvalidTimeZoneException) {} catch(ArgumentException) {}
     }
     static void EstimateHistory(JsonObject data,IList samples,string organization,long since,long latest) {
         var ordered=new SortedDictionary<long,JsonObject>();
