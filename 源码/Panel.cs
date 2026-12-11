@@ -209,6 +209,8 @@ internal sealed class PanelWindow : Form
 
 	private FileSystemWatcher claudeProfile;
 
+	private FileSystemWatcher claudeUsageHistory;
+
 	private FileSystemWatcher claudeCache;
 
 	private FileSystemWatcher claudeSessions;
@@ -661,6 +663,10 @@ internal sealed class PanelWindow : Form
 			if (claudeProfile != null)
 			{
 				claudeProfile.Dispose();
+			}
+			if (claudeUsageHistory != null)
+			{
+				claudeUsageHistory.Dispose();
 			}
 			if (claudeCache != null)
 			{
@@ -1278,6 +1284,10 @@ internal sealed class PanelWindow : Form
 			{
 				claudeAccount = claudeReader.Account();
 				claudeProfile = WatchClaude(ClaudeDesktopQuota.Folder(), "config.json", true);
+			}
+			if (claudeUsageHistory == null)
+			{
+				claudeUsageHistory = WatchClaude(ClaudeDesktopQuota.Folder(), ClaudeDesktopQuota.HistoryName, false);
 			}
 			string cacheFolder = ClaudeDesktopQuota.CacheFolder();
 			string cacheFilter = ClaudeDesktopQuota.CacheFilter(cacheFolder);

@@ -54,7 +54,8 @@ static class ClaudePlanTests
             SimpleUsage(cache,Recent,true);
             if(!Equals(Read(simpleReader,root,0)["state"],"openUsage"))
                 throw new Exception("Ignore an incomplete new-format entry");
-            Console.WriteLine("Claude checks passed (13 scenarios)");
+            SqlCacheHistory(root,cache);
+            Console.WriteLine("Claude checks passed");
             return 0;
         } catch(Exception error) {
             Console.Error.WriteLine(error.Message);
@@ -123,6 +124,56 @@ static class ClaudePlanTests
         writer.Write(0L);
         writer.Write(length);
         writer.Write(0);
+    }
+    static void SqlCacheHistory(string root,string cache) {
+        // A SQL cache is present, but the collector must read Claude's history instead.
+        File.WriteAllText(Path.Combine(cache,"sqldb0"),String.Empty);
+        Profile(root,Account);
+        var reader=new ClaudeDesktopQuota(Path.Combine(root,"history-plan.json"));
+        var path=Path.Combine(root,ClaudeDesktopQuota.HistoryName);
+        var previous=Sample(Older,OtherOrg,"{\"fh\":99,\"sd\":99}");
+        History(path,Sample(Recent,Org,"{\"fh\":6,\"sd\":28}"),previous);
+        CheckUsage(Read(reader,root,0),6.0,28.0);
+        History(path,previous,Sample(Recent.AddSeconds(1),Org,"{\"fh\":0,\"sd\":29}"));
+        CheckUsage(Read(reader,root,0),0.0,29.0);
+        History(path,Sample(Recent.AddSeconds(2),Org,"{\"sd\":30}"),previous);
+        CheckUsage(Read(reader,root,0),null,30.0);
+        History(path,Sample(Recent.AddSeconds(2),Org,"{\"fh\":101,\"sd\":null}"),previous);
+        if(!Equals(Read(reader,root,0)["state"],"error"))
+            throw new Exception("Never fill bad or empty readings from an older workspace");
+        File.WriteAllText(path,"{");
+        if(!Equals(Read(reader,root,0)["state"],"error"))
+            throw new Exception("Ignore a partially written history file");
+        History(path,Sample(Older,Org,"{\"fh\":2,\"sd\":9}"));
+        if(!Equals(Read(reader,root,0)["state"],"openUsage"))
+            throw new Exception("Ignore usage from before this Desktop session");
+        History(path,Sample(Recent,Org,"{\"fh\":6,\"sd\":28}"));
+        Profile(root,OtherAccount);
+        File.SetLastWriteTimeUtc(Path.Combine(root,"config.json"),Recent.AddSeconds(1));
+        if(!Equals(Read(reader,root,1)["state"],"openUsage"))
+            throw new Exception("Ignore the previous account's usage after a switch");
+        History(path,Sample(Recent.AddSeconds(2),OtherOrg,"{\"fh\":10,\"sd\":33}"));
+        CheckUsage(Read(reader,root,1),10.0,33.0);
+        if(!Equals(reader.Read(1,root,null)["state"],"waiting"))
+            throw new Exception("Use the account cache when Claude Desktop is closed");
+        Profile(root,null);
+        if(!Equals(Read(reader,root,2)["state"],"signedOut"))
+            throw new Exception("Clear history readings when signed out");
+    }
+    static string Sample(DateTime at,string org,string usage) {
+        return "{\"t\":"+new DateTimeOffset(at).ToUnixTimeMilliseconds()+",\"org\":\""+org+"\",\"u\":"+usage+"}";
+    }
+    static void History(string path,params string[] samples) {
+        File.WriteAllText(path,"{\"version\":2,\"samples\":["+String.Join(",",samples)+"]}");
+    }
+    static void CheckUsage(Dictionary<string,object> data,double? expectedFive,double? expectedWeek) {
+        var primary=data.ContainsKey("primary")?data["primary"] as Dictionary<string,object>:null;
+        var secondary=data.ContainsKey("secondary")?data["secondary"] as Dictionary<string,object>:null;
+        if(!Equals(data["state"],"ready") ||
+           !Equals(primary==null?null:primary["usedPercent"],expectedFive) ||
+           !Equals(secondary==null?null:secondary["usedPercent"],expectedWeek) ||
+           (primary!=null && primary["resetsAt"]!=null) || (secondary!=null && secondary["resetsAt"]!=null))
+            throw new Exception("Publish actual history percentages with unknown reset times ("+data["state"]+")");
     }
     static void Put(byte[] data,int offset,uint value) {Buffer.BlockCopy(BitConverter.GetBytes(value),0,data,offset,4);}
 }

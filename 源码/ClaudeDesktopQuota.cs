@@ -13,7 +13,8 @@ using JsonObject = System.Collections.Generic.Dictionary<string,object>;
 
 sealed class ClaudeDesktopQuota
 {
-    const int BlockHeaderSize=8192, EntrySize=256, MaxUsageSize=64*1024;
+    const int BlockHeaderSize=8192, EntrySize=256, MaxUsageSize=64*1024, MaxHistorySize=1024*1024;
+    internal const string HistoryName="plan-usage-history.json";
     const uint BlockMagic=0xC104CAC3;
     const int SimpleRecordSize=24, MaxSimpleKeySize=512;
     const ulong SimpleHeaderMagic=0xfcfb6d1ba7725c30, SimpleFooterMagic=0xf4fa6f45970d41d8;
@@ -46,8 +47,9 @@ sealed class ClaudeDesktopQuota
             "Claude-Data","claude_pzs8sxrjxfjjc");
     }
     public static string CacheFolder() {return Path.Combine(Folder(),"Cache","Cache_Data");}
+    static bool IsSqlCache(string root) {return File.Exists(Path.Combine(root,"sqldb0"));}
     static bool IsSimpleCache(string root) {return Directory.Exists(Path.Combine(root,"index-dir"));}
-    public static string CacheFilter(string root) {return IsSimpleCache(root)?"*_0":"data_*";}
+    public static string CacheFilter(string root) {return IsSqlCache(root)?"index":IsSimpleCache(root)?"*_0":"data_*";}
     public static JsonObject State(string state) {return new JsonObject{{"type","claude"},{"state",state}};}
     static object Field(JsonObject obj,string key) {
         object value;
@@ -63,9 +65,12 @@ sealed class ClaudeDesktopQuota
     static JsonObject Window(object window,int minutes) {
         var item=window as JsonObject;
         var used=Number(Field(item,"utilization"));
-        if(!used.HasValue || used<0 || used>100)return null;
         var reset=Date(Field(item,"resets_at"));
         if(used>0 && !reset.HasValue)return null;
+        return Window(used,minutes,reset);
+    }
+    static JsonObject Window(double? used,int minutes,DateTimeOffset? reset) {
+        if(!(used>=0 && used<=100))return null;
         return new JsonObject{{"usedPercent",used.Value},{"windowDurationMins",minutes},{"resetsAt",reset.HasValue?(object)reset.Value.ToUnixTimeSeconds():null}};
     }
     static string PlanType(JsonObject resets) {
@@ -112,14 +117,17 @@ sealed class ClaudeDesktopQuota
         }
         return Field(savedPlan,"planType") as string;
     }
-    internal static JsonObject Snapshot(JsonObject usage,JsonObject resets,DateTimeOffset at,DateTimeOffset resetAt,DateTimeOffset now) {
-        var primary=Window(Field(usage,"five_hour"),300);
-        var secondary=Window(Field(usage,"seven_day"),10080);
+    static JsonObject Reading(JsonObject primary,JsonObject secondary,DateTimeOffset at,DateTimeOffset now) {
         if(primary==null && secondary==null)return State("error");
         var data=State(now-at<=TimeSpan.FromMinutes(5)?"ready":"snapshot");
         data["at"]=at.UtcDateTime.ToString("o");
         data["primary"]=primary;
         data["secondary"]=secondary;
+        return data;
+    }
+    internal static JsonObject Snapshot(JsonObject usage,JsonObject resets,DateTimeOffset at,DateTimeOffset resetAt,DateTimeOffset now) {
+        var data=Reading(Window(Field(usage,"five_hour"),300),Window(Field(usage,"seven_day"),10080),at,now);
+        if(Equals(data["state"],"error"))return data;
         if(now-resetAt<=TimeSpan.FromMinutes(10) && Field(resets,"eligible") is bool && Field(resets,"grants") is IList) {
             var expiries=new List<long>();
             var ids=new HashSet<string>();
@@ -307,9 +315,9 @@ sealed class ClaudeDesktopQuota
     }
     public bool CacheChanged() {
         // Chromium updates these blocks through memory mapping, which may leave file metadata unchanged.
-        // Simple cache files send file change notifications and do not need this polling.
+        // The simple cache and the plan history file are watched by the panel.
         var root=CacheFolder();
-        if(IsSimpleCache(root))return false;
+        if(IsSqlCache(root) || IsSimpleCache(root))return false;
         var entries=observed;
         if(entries.Length==0)return true;
         try {
@@ -335,6 +343,50 @@ sealed class ClaudeDesktopQuota
         try {return ReadAccount(Path.Combine(Folder(),"config.json"));}
         catch(IOException) {return null;} catch(UnauthorizedAccessException) {return null;}
     }
+    JsonObject ReadHistory(string folder,string config,string current,DateTime since) {
+        // Chromium opens its SQLite HTTP cache exclusively on Windows. Claude's own
+        // plan history records measured percentages and observation times without credentials.
+        JsonObject history;
+        using(var stream=Open(Path.Combine(folder,HistoryName))) {
+            long size=stream.Length;
+            if(size<=0 || size>MaxHistorySize)return State("error");
+            var bytes=ReadBytes(stream,(int)size);
+            if(bytes==null || stream.Length!=size)return State("error");
+            history=Json.DeserializeObject(Encoding.UTF8.GetString(bytes)) as JsonObject;
+        }
+        var version=Field(history,"version");
+        var samples=Field(history,"samples") as IList;
+        if((!Equals(version,1) && !Equals(version,2)) || samples==null)return State("error");
+        JsonObject latest=null;
+        long latestTime=0;
+        foreach(object sample in samples) {
+            var item=sample as JsonObject;
+            var time=Field(item,"t");
+            if(!(time is int || time is long))continue;
+            var milliseconds=Convert.ToInt64(time,CultureInfo.InvariantCulture);
+            if(milliseconds>=latestTime) {
+                latestTime=milliseconds;
+                latest=item;
+            }
+        }
+        if(ReadAccount(config)!=current)return State("syncing");
+        var now=DateTimeOffset.UtcNow;
+        var earliest=new DateTimeOffset(since);
+        if(earliest<now.AddHours(-2))earliest=now.AddHours(-2);
+        if(latestTime<earliest.ToUnixTimeMilliseconds() || latestTime>now.AddMinutes(1).ToUnixTimeMilliseconds())
+            return State("openUsage");
+        string organization=Field(latest,"org") as string;
+        Guid organizationId;
+        if(!Guid.TryParseExact(organization,"D",out organizationId))return State("error");
+        var used=Field(latest,"u") as JsonObject;
+        var data=Reading(Window(Number(Field(used,"fh")),300,null),Window(Number(Field(used,"sd")),10080,null),
+            DateTimeOffset.FromUnixTimeMilliseconds(latestTime),now);
+        if(!Equals(data["state"],"error")) {
+            string plan=RememberPlan(current,organization,null);
+            if(plan!=null)data["planType"]=plan;
+        }
+        return data;
+    }
     public JsonObject Read(int revision) {return Read(revision,Folder(),DesktopStartedAt());}
     internal JsonObject Read(int revision,string folder,DateTime? started) {
         try {
@@ -349,16 +401,21 @@ sealed class ClaudeDesktopQuota
             if(current!=account || revision!=accountRevision) {
                 account=current;
                 accountRevision=revision;
-                accountAt=File.GetLastWriteTimeUtc(config).AddSeconds(-1);
+                accountAt=File.GetLastWriteTimeUtc(config);
             }
-            var since=started>accountAt?started.Value:accountAt;
+            var cacheRoot=Path.Combine(folder,"Cache","Cache_Data");
+            if(IsSqlCache(cacheRoot)) {
+                if(!started.HasValue)return State("waiting");
+                return ReadHistory(folder,config,current,started.Value>accountAt?started.Value:accountAt);
+            }
+            var since=started>accountAt.AddSeconds(-1)?started.Value:accountAt.AddSeconds(-1);
             var entries=new List<CacheEntry>();
             var savedOrganization=!started.HasValue && Equals(Field(savedPlan,"account"),current)?
                 Field(savedPlan,"organization") as string:null;
             Response usage=null, resets=null, previousUsage=null;
             var plans=new Dictionary<string,Response>();
             bool ambiguous=false;
-            foreach(var result in ReadResponses(Path.Combine(folder,"Cache","Cache_Data"),
+            foreach(var result in ReadResponses(cacheRoot,
                 savedOrganization==null?since:DateTime.MinValue,recoverPlan,entries)) {
                 var details=Field(result.Data,"cedar_ember") as JsonObject;
                 Response previousPlan;
@@ -389,6 +446,7 @@ sealed class ClaudeDesktopQuota
             return snapshot;
         } catch(FileNotFoundException) {return State("waiting");} catch(DirectoryNotFoundException) {return State("waiting");}
           catch(IOException) {return State("error");} catch(UnauthorizedAccessException) {return State("error");}
+          catch(ArgumentException) {return State("error");} catch(InvalidOperationException) {return State("error");}
           catch(DllNotFoundException) {return State("error");} catch(EntryPointNotFoundException) {return State("error");}
     }
 
