@@ -3,6 +3,10 @@ var QuotaDisplay = (function () {
     function secondsToReset(win,now) {
         return win && finite(win.resetsAt) && win.resetsAt>0 ? win.resetsAt-now/1000 : null;
     }
+    function estimatedReset(win,now) {
+        return secondsToReset(win,now)===null && win && finite(win.estimatedResetsAt) &&
+            win.estimatedResetsAt>now/1000 ? win.estimatedResetsAt : null;
+    }
     function remaining(win,cached,now) {
         var seconds=secondsToReset(win,now);
         return win && finite(win.usedPercent) && (cached || seconds===null || seconds>0)
@@ -14,14 +18,15 @@ var QuotaDisplay = (function () {
             ? 100 : remaining(win,cached,now);
     }
     function shortCountdown(win,cached,now,compact) {
-        var seconds=secondsToReset(win,now);
+        var estimate=estimatedReset(win,now);
+        var seconds=estimate===null?secondsToReset(win,now):estimate-now/1000;
         if(seconds===null) {
-            if(!cached && win && win.windowDurationMins===300 && win.usedPercent===0)
+            if(!cached && win && win.estimatedResetsAt===undefined && win.windowDurationMins===300 && win.usedPercent===0)
                 return compact?'5h':'5 小时';
             return '—';
         }
         if(seconds<=0)return win.windowDurationMins===300?'已重置':'待更新';
-        var prefix=cached?'约 ':'';
+        var prefix=estimate!==null?(compact?'预计 ':''):cached?'约 ':'';
         if(seconds<60)return prefix+(compact?'<1m':'不到 1 分钟');
         var minutes=Math.ceil(seconds/60), hours=Math.floor(minutes/60);
         if(compact)return prefix+(hours?hours+'h':'')+(minutes%60 || !hours?minutes%60+'m':'');
@@ -34,13 +39,14 @@ var QuotaDisplay = (function () {
         return '未知';
     }
     function longCountdown(win,cached,now) {
-        var seconds=secondsToReset(win,now);
+        var estimate=estimatedReset(win,now);
+        var seconds=estimate===null?secondsToReset(win,now):estimate-now/1000;
         if(seconds===null)return win && win.resetLabel || '—';
         if(seconds<=0)return '待更新';
         var hours=Math.floor(seconds/3600),days=Math.floor(hours/24);
         var time=hours?(hours%24)+'小时':Math.ceil(seconds/60)+'分钟';
-        return (cached?'约 ':'')+(days?days+'天':'')+time;
+        return (estimate!==null?'预计 ':cached?'约 ':'')+(days?days+'天':'')+time;
     }
     return {remaining:remaining,shortRemaining:shortRemaining,shortCountdown:shortCountdown,
-        snapshotCountdown:snapshotCountdown,longCountdown:longCountdown};
+        snapshotCountdown:snapshotCountdown,longCountdown:longCountdown,estimatedReset:estimatedReset};
 })();

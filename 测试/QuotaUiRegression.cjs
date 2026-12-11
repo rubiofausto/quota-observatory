@@ -144,6 +144,42 @@ assert.equal(phone.context.QuotaDisplay.remaining(week, true, now), 3, 'Cached w
 assert.equal(phone.context.QuotaDisplay.shortRemaining({ ...fiveHour, windowDurationMins: 60 }, true, now), 11);
 assert.equal(phone.context.QuotaDisplay.shortRemaining({ ...fiveHour, resetsAt: null }, true, now), 11);
 
+const beforeEstimate = now;
+const expectedReset = (now + 3600000) / 1000;
+const claudeWithEstimates = reading({
+    type: 'claude', state: 'ready',
+    primary: { windowDurationMins: 300, usedPercent: 8, resetsAt: null, estimatedResetsAt: expectedReset },
+    secondary: { windowDurationMins: 10080, usedPercent: 14, resetsAt: null, estimatedResetsAt: expectedReset }
+});
+deliver(claudeWithEstimates);
+phone.context.show(mobilePayload(claudeWithEstimates));
+assert.equal(desktop.text('claudeShortLabel'), '预计重置');
+assert.equal(desktop.text('claudeSoon'), '1 小时 0 分钟');
+assert.equal(desktop.text('claudeLater'), '预计 1小时');
+assert.match(desktop.context.el('claudeSoon').title, /^预计重置时间/);
+assert.match(desktop.context.el('claudeLater').title, /预计重置时间/);
+assert.equal(phone.text('claudeShortReset'), '预计 1h');
+assert.equal(phone.text('claudeReset'), '预计 1小时');
+now = expectedReset * 1000;
+desktop.context.updateClaude();
+phone.context.show(mobilePayload(claudeWithEstimates));
+assert.deepEqual([desktop.text('claudeLeft'), desktop.text('claudeWeekly')], [92, '86%']);
+assert.deepEqual([phone.text('claudeShort'), phone.text('claudeWeekly')], [92, '86%']);
+assert.deepEqual([desktop.text('claudeSoon'), desktop.text('claudeLater')], [dash, dash]);
+assert.deepEqual([phone.text('claudeShortReset'), phone.text('claudeReset')], [dash, dash]);
+assert.equal(desktop.text('claudeShortLabel'), '重置');
+assert.match(desktop.context.el('claudeSoon').title, /—$/);
+const actualAfterEstimate = reading({
+    type: 'claude', state: 'ready',
+    primary: { windowDurationMins: 300, usedPercent: 0, estimatedResetsAt: null },
+    secondary: { windowDurationMins: 10080, usedPercent: 18, estimatedResetsAt: null }
+});
+deliver(actualAfterEstimate);
+phone.context.show(mobilePayload(actualAfterEstimate));
+assert.deepEqual([desktop.text('claudeLeft'), desktop.text('claudeWeekly'), desktop.text('claudeSoon')], [100, '82%', dash]);
+assert.deepEqual([phone.text('claudeShort'), phone.text('claudeWeekly'), phone.text('claudeShortReset')], [100, '82%', dash]);
+now = beforeEstimate;
+
 const snapShortFill = { textContent: '', dataset: {}, style: {} };
 const snapLongFill = { textContent: '', dataset: {}, style: {} };
 const snapResetParent = { toggled: null, classList: { toggle(name, state) { snapResetParent.toggled = [name, state]; } } };

@@ -1226,7 +1226,10 @@ internal sealed class PanelWindow : Form
 
 	private void PublishClaude(Dictionary<string, object> data)
 	{
-		data = claudeHistory.Resolve(data, string.IsNullOrEmpty(claudeAccount) ? null : CodexQuota.AccountKey(claudeAccount));
+		string scope = string.IsNullOrEmpty(claudeAccount) ? null : CodexQuota.AccountKey(claudeAccount);
+		ClaudeDesktopQuota.EstimateResets(data, claudeHistory.LastReading(scope));
+		data = claudeHistory.Resolve(data, scope);
+		data.Remove("organization");
 		string text = new JavaScriptSerializer().Serialize(data);
 		if (!(claudeJson == text))
 		{

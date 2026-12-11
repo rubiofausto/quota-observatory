@@ -3,7 +3,12 @@ var webview=window.chrome && window.chrome.webview;
 var lanPanel=document.body.classList.contains('lan-panel');
 if (!lanPanel || document.body.classList.contains('tablet-tabs')) el('networkScores').hidden=false;
 function localTime(date){return ('0'+date.getHours()).slice(-2)+':'+('0'+date.getMinutes()).slice(-2);}
-function resetTime(win, showDate){if(!win || !win.resetsAt)return '—';var d=new Date(win.resetsAt*1000);return (!showDate && d.toDateString()===new Date().toDateString()?'今天':(d.getMonth()+1)+'/'+d.getDate())+' '+localTime(d)}
+function resetTime(win, now, estimated){
+    var reset=win && (win.resetsAt || estimated);
+    if(!reset)return '—';
+    var d=new Date(reset*1000);
+    return (d.toDateString()===new Date(now).toDateString()?'今天':(d.getMonth()+1)+'/'+d.getDate())+' '+localTime(d);
+}
 var latest, latestClaude, latestAntigravity, latestGrok;
 function cardPart(prefix, name) {
     return el(prefix ? prefix+name.charAt(0).toUpperCase()+name.slice(1) : name);
@@ -11,15 +16,22 @@ function cardPart(prefix, name) {
 function cardCountdown(prefix, data, now, gauge) {
     var later=cardPart(prefix,'later'), soon=cardPart(prefix,'soon');
     var cached=data && data.cached;
+    var primary=data && data.primary, secondary=data && data.secondary;
     if (gauge) renderQuotaReadings(data,prefix,gauge,gauge.quotaGauge.color,now);
-    var longLabel=QuotaDisplay.longCountdown(data && data.secondary,cached,now);
-    var shortLabel=QuotaDisplay.shortCountdown(data && data.primary,cached,now);
+    var longLabel=QuotaDisplay.longCountdown(secondary,cached,now);
+    var shortLabel=QuotaDisplay.shortCountdown(primary,cached,now);
+    var shortEstimate=QuotaDisplay.estimatedReset(primary,now);
+    var longEstimate=QuotaDisplay.estimatedReset(secondary,now);
+    var soonTitle=(cached || shortEstimate?'预计重置时间：':'重置时间：')+resetTime(primary,now,shortEstimate);
+    var laterTitle=(cached || longEstimate?'长周期预计重置时间：':'长周期重置时间：')+resetTime(secondary,now,longEstimate);
     var label=cardPart(prefix,'shortLabel');
-    var reset=data && data.primary && data.primary.resetsAt;
-    var caption=cached && reset*1000>now?'预计重置':'重置';
+    var reset=primary && primary.resetsAt;
+    var caption=shortEstimate || (cached && reset*1000>now)?'预计重置':'重置';
     if (label.textContent !== caption) label.textContent=caption;
     if (later.textContent !== longLabel) later.textContent=longLabel;
+    if (later.title !== laterTitle) later.title=laterTitle;
     if (soon.textContent !== shortLabel) soon.textContent=shortLabel;
+    if (soon.title !== soonTitle) soon.title=soonTitle;
 }
 function updateCountdown(now) {
     cardCountdown('',latest,now,latest && gauges[0]);
@@ -355,8 +367,6 @@ function renderQuotaReadings(data,prefix,gauge,color,now) {
 function renderQuotaCard(data, prefix, gauge, color) {
     var now=Date.now(), cached=data.cached;
     renderQuotaReadings(data,prefix,gauge,color,now);
-    cardPart(prefix,'soon').title=(cached?'预计重置时间：':'重置时间：')+resetTime(data.primary);
-    cardPart(prefix,'later').title=(cached?'长周期预计重置时间：':'长周期重置时间：')+resetTime(data.secondary);
     var plan=data.planType?data.planType.toUpperCase()+' · ':'';
     var states={offline:'电脑离线',syncing:'同步中',signedOut:'未连接',waiting:'未连接',error:'读取失败',openUsage:'请打开用量页',snapshot:plan+'待更新'};
     var status=cardPart(prefix,'status');

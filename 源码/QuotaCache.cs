@@ -48,6 +48,11 @@ sealed class QuotaCache
 
     internal IEnumerable<KeyValuePair<string,Dictionary<string,object>>> Readings { get { return accounts; } }
 
+    internal Dictionary<string,object> LastReading(string scope) {
+        Dictionary<string,object> saved;
+        return !String.IsNullOrEmpty(scope) && accounts.TryGetValue(scope,out saved)?saved:null;
+    }
+
     internal void UpdateKnownPlan(string scope,string plan) {
         Dictionary<string,object> saved;
         if(!String.IsNullOrEmpty(scope) && !String.IsNullOrEmpty(plan) &&
@@ -70,9 +75,12 @@ sealed class QuotaCache
         Dictionary<string,object> saved=null;
         if(!String.IsNullOrEmpty(scope)) {
             accounts.TryGetValue(scope,out saved);
-            if(hasReading && (saved==null || Observed(data)>Observed(saved))) {
+            bool addsOrganization=saved!=null && !saved.ContainsKey("organization") &&
+                data.ContainsKey("organization") && Observed(data)==Observed(saved);
+            if(hasReading && (saved==null || Observed(data)>Observed(saved) || addsOrganization)) {
                 saved=new Dictionary<string,object>();
                 foreach(var key in ReadingFields)saved[key]=Field(data,key);
+                if(data.ContainsKey("organization"))saved["organization"]=data["organization"];
                 accounts[scope]=saved;
                 Save();
             }

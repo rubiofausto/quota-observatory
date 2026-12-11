@@ -382,10 +382,38 @@ sealed class ClaudeDesktopQuota
         var data=Reading(Window(Number(Field(used,"fh")),300,null),Window(Number(Field(used,"sd")),10080,null),
             DateTimeOffset.FromUnixTimeMilliseconds(latestTime),now);
         if(!Equals(data["state"],"error")) {
+            data["organization"]=organizationId.ToString("D");
             string plan=RememberPlan(current,organization,null);
             if(plan!=null)data["planType"]=plan;
         }
         return data;
+    }
+    internal static void EstimateResets(JsonObject data,JsonObject previous) {
+        var organization=Field(data,"organization") as string;
+        if(organization==null)return;
+        var at=Date(Field(data,"at"));
+        var before=Date(Field(previous,"at"));
+        bool sameOrganization=Equals(organization,Field(previous,"organization"));
+        foreach(var name in new[]{"primary","secondary"}) {
+            var window=Field(data,name) as JsonObject;
+            if(window==null)continue;
+            window["estimatedResetsAt"]=null;
+            if(!sameOrganization || !at.HasValue || !before.HasValue || at<before)continue;
+            EstimateReset(window,Field(previous,name) as JsonObject,at.Value,before.Value,name=="secondary");
+        }
+    }
+    static void EstimateReset(JsonObject window,JsonObject previous,DateTimeOffset at,DateTimeOffset before,bool weekly) {
+        var used=Number(Field(window,"usedPercent"));
+        var previousUsed=Number(Field(previous,"usedPercent"));
+        if(!used.HasValue || !previousUsed.HasValue)return;
+        long period=weekly?7*24*3600:5*3600;
+        long timestamp=at.ToUnixTimeSeconds();
+        long estimate=(long)(Number(Field(previous,"estimatedResetsAt"))??0);
+        bool transition=weekly?previousUsed>0 && used==0:previousUsed==0 && used>0;
+        if(at>before && transition && at-before<TimeSpan.FromSeconds(period))estimate=timestamp+period;
+        if(weekly && estimate>0 && estimate<=timestamp)estimate+=period*(1+(timestamp-estimate)/period);
+        if(!weekly && (used==0 || used<previousUsed))return;
+        if(estimate>timestamp)window["estimatedResetsAt"]=estimate;
     }
     public JsonObject Read(int revision) {return Read(revision,Folder(),DesktopStartedAt());}
     internal JsonObject Read(int revision,string folder,DateTime? started) {

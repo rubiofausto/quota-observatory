@@ -55,6 +55,7 @@ static class ClaudePlanTests
             if(!Equals(Read(simpleReader,root,0)["state"],"openUsage"))
                 throw new Exception("Ignore an incomplete new-format entry");
             SqlCacheHistory(root,cache);
+            Forecasts(root);
             Console.WriteLine("Claude checks passed");
             return 0;
         } catch(Exception error) {
@@ -174,6 +175,57 @@ static class ClaudePlanTests
            !Equals(secondary==null?null:secondary["usedPercent"],expectedWeek) ||
            (primary!=null && primary["resetsAt"]!=null) || (secondary!=null && secondary["resetsAt"]!=null))
             throw new Exception("Publish actual history percentages with unknown reset times ("+data["state"]+")");
+    }
+    static void Forecasts(string root) {
+        var path=Path.Combine(root,"forecast-cache.json");
+        var cache=new QuotaCache(path);
+        var start=new DateTimeOffset(Recent);
+        var full=ForecastReading(start,0,12,Org);
+        full.Remove("organization");
+        cache.Resolve(full,Account);
+        full=SaveForecast(cache,Account,start,0,12,Org);
+        CheckForecast(full,"primary",null,"A full window alone has no estimate");
+        var started=SaveForecast(cache,Account,start.AddMinutes(10),2,14,Org);
+        var five=start.AddMinutes(310).ToUnixTimeSeconds();
+        CheckForecast(started,"primary",five,"First drop from full starts the five-hour estimate");
+        CheckForecast(started,"secondary",null,"First use does not start the weekly window");
+        var recovered=SaveForecast(cache,Account,start.AddMinutes(25),3,0,Org);
+        var week=start.AddMinutes(25).AddDays(7).ToUnixTimeSeconds();
+        CheckForecast(recovered,"primary",five,"Further use does not restart the estimate");
+        CheckForecast(recovered,"secondary",week,"First observed weekly recovery sets next week");
+        cache=new QuotaCache(path);
+        var afterRestart=SaveForecast(cache,Account,start.AddMinutes(25),3,0,Org);
+        CheckForecast(afterRestart,"primary",five,"Keep an estimate when rereading the same sample");
+        CheckForecast(afterRestart,"secondary",week,"Keep a weekly estimate across process restarts");
+        var afterExpiry=SaveForecast(cache,Account,start.AddMinutes(311),4,1,Org);
+        CheckForecast(afterExpiry,"primary",null,"Clear an expired five-hour estimate");
+        CheckUsage(afterExpiry,4.0,1.0);
+        var nextWeek=SaveForecast(cache,Account,start.AddMinutes(26).AddDays(7),4,2,Org);
+        CheckForecast(nextWeek,"secondary",week+7*24*3600,"Continue the weekly schedule after a new sample");
+        var otherAccount=SaveForecast(cache,OtherAccount,start.AddMinutes(27).AddDays(7),5,0,Org);
+        CheckForecast(otherAccount,"secondary",null,"The same organization cannot transfer an estimate to another account");
+        var otherOrg=SaveForecast(cache,Account,start.AddMinutes(27).AddDays(7),5,0,OtherOrg);
+        CheckForecast(otherOrg,"secondary",null,"Another organization cannot supply the transition");
+        var signedOut=cache.Resolve(ClaudeDesktopQuota.State("signedOut"),Account);
+        if(signedOut.ContainsKey("primary") || signedOut.ContainsKey("secondary"))
+            throw new Exception("Clear estimates together with readings on sign-out");
+    }
+    static Dictionary<string,object> ForecastReading(DateTimeOffset at,double five,double week,string organization) {
+        return new Dictionary<string,object>{{"type","claude"},{"state","ready"},
+            {"at",at.UtcDateTime.ToString("o")},{"organization",organization},
+            {"primary",new Dictionary<string,object>{{"usedPercent",five},{"resetsAt",null}}},
+            {"secondary",new Dictionary<string,object>{{"usedPercent",week},{"resetsAt",null}}}};
+    }
+    static Dictionary<string,object> SaveForecast(QuotaCache cache,string scope,DateTimeOffset at,double five,double week,string org) {
+        var data=ForecastReading(at,five,week,org);
+        ClaudeDesktopQuota.EstimateResets(data,cache.LastReading(scope));
+        return cache.Resolve(data,scope);
+    }
+    static void CheckForecast(Dictionary<string,object> data,string window,long? expected,string label) {
+        var reading=(Dictionary<string,object>)data[window];
+        var value=reading["estimatedResetsAt"];
+        long? actual=value==null?(long?)null:Convert.ToInt64(value);
+        if(actual!=expected || reading["resetsAt"]!=null)throw new Exception(label);
     }
     static void Put(byte[] data,int offset,uint value) {Buffer.BlockCopy(BitConverter.GetBytes(value),0,data,offset,4);}
 }
