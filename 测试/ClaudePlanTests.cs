@@ -56,6 +56,7 @@ static class ClaudePlanTests
                 throw new Exception("Ignore an incomplete new-format entry");
             SqlCacheHistory(root,cache);
             Forecasts(root);
+            BackfillForecasts(root);
             Console.WriteLine("Claude checks passed");
             return 0;
         } catch(Exception error) {
@@ -226,6 +227,44 @@ static class ClaudePlanTests
         var value=reading["estimatedResetsAt"];
         long? actual=value==null?(long?)null:Convert.ToInt64(value);
         if(actual!=expected || reading["resetsAt"]!=null)throw new Exception(label);
+    }
+    static void BackfillForecasts(string root) {
+        Profile(root,Account);
+        var plan=Path.Combine(root,"backfill-plan.json");
+        var path=Path.Combine(root,ClaudeDesktopQuota.HistoryName);
+        var recovery=Started.AddDays(-2);
+        History(path,Sample(Recent,Org,"{\"fh\":4,\"sd\":2}"),
+            Sample(recovery,Org,"{\"fh\":47,\"sd\":0}"),
+            Sample(recovery.AddMinutes(-15),Org,"{\"fh\":30,\"sd\":23}"),
+            Sample(Started.AddSeconds(5),Org,"{\"fh\":0,\"sd\":1}"));
+        foreach(var owner in new[]{OtherAccount,Account}) {
+            File.WriteAllText(plan,PersonalPlan(owner,Org,"Pro",recovery.AddDays(-1)));
+            var reader=new ClaudeDesktopQuota(plan);
+            var data=Read(reader,root,0);
+            CheckUsage(data,4.0,2.0);
+            CheckForecast(data,"primary",new DateTimeOffset(Recent).AddHours(5).ToUnixTimeSeconds(),
+                "Backfill the five-hour drop from the signed-in session");
+            CheckForecast(data,"secondary",owner==Account?new DateTimeOffset(recovery).AddDays(7).ToUnixTimeSeconds():(long?)null,
+                "Only an older history bound to this personal account may calibrate the weekly estimate");
+        }
+        File.WriteAllText(plan,PersonalPlan(Account,Org,"Team",recovery.AddDays(-1)));
+        CheckForecast(Read(new ClaudeDesktopQuota(plan),root,0),"secondary",null,
+            "Do not infer older usage ownership from a shared organization");
+        File.WriteAllText(plan,PersonalPlan(Account,Org,"Pro",recovery.AddDays(-1)));
+        var withForecast=Read(new ClaudeDesktopQuota(plan),root,0);
+        withForecast["state"]="snapshot";
+        var quotaCachePath=Path.Combine(root,"backfill-cache.json");
+        var quotaCache=new QuotaCache(quotaCachePath);
+        quotaCache.Resolve(ForecastReading(new DateTimeOffset(Recent).AddTicks(-(Recent.Ticks%TimeSpan.TicksPerMillisecond)),
+            4,2,Org),Account);
+        var updated=quotaCache.Resolve(withForecast,Account);
+        var expectedWeek=new DateTimeOffset(recovery).AddDays(7).ToUnixTimeSeconds();
+        CheckForecast(updated,"secondary",expectedWeek,"Backfill an already displayed snapshot without a new usage write");
+        CheckForecast(new QuotaCache(quotaCachePath).LastReading(Account),"secondary",expectedWeek,
+            "Keep the backfilled estimate across restarts");
+    }
+    static string PersonalPlan(string account,string org,string tier,DateTime at) {
+        return "{\"account\":\""+account+"\",\"organization\":\""+org+"\",\"planType\":\""+tier+"\",\"at\":\""+at.ToString("o")+"\"}";
     }
     static void Put(byte[] data,int offset,uint value) {Buffer.BlockCopy(BitConverter.GetBytes(value),0,data,offset,4);}
 }

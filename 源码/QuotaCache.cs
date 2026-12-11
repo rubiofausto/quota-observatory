@@ -53,6 +53,11 @@ sealed class QuotaCache
         return !String.IsNullOrEmpty(scope) && accounts.TryGetValue(scope,out saved)?saved:null;
     }
 
+    static long? Estimate(Dictionary<string,object> data,string window) {
+        var value=Field(Field(data,window) as Dictionary<string,object>,"estimatedResetsAt");
+        return value is long || value is int ? Convert.ToInt64(value) : (long?)null;
+    }
+
     internal void UpdateKnownPlan(string scope,string plan) {
         Dictionary<string,object> saved;
         if(!String.IsNullOrEmpty(scope) && !String.IsNullOrEmpty(plan) &&
@@ -75,9 +80,12 @@ sealed class QuotaCache
         Dictionary<string,object> saved=null;
         if(!String.IsNullOrEmpty(scope)) {
             accounts.TryGetValue(scope,out saved);
-            bool addsOrganization=saved!=null && !saved.ContainsKey("organization") &&
-                data.ContainsKey("organization") && Observed(data)==Observed(saved);
-            if(hasReading && (saved==null || Observed(data)>Observed(saved) || addsOrganization)) {
+            var organization=Field(data,"organization") as string;
+            var savedOrganization=Field(saved,"organization") as string;
+            bool supplements=saved!=null && organization!=null && Observed(data)==Observed(saved) &&
+                (savedOrganization==null || (organization==savedOrganization &&
+                    (Estimate(data,"primary")!=Estimate(saved,"primary") || Estimate(data,"secondary")!=Estimate(saved,"secondary"))));
+            if(hasReading && (saved==null || Observed(data)>Observed(saved) || supplements)) {
                 saved=new Dictionary<string,object>();
                 foreach(var key in ReadingFields)saved[key]=Field(data,key);
                 if(data.ContainsKey("organization"))saved["organization"]=data["organization"];

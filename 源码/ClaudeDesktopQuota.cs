@@ -385,8 +385,41 @@ sealed class ClaudeDesktopQuota
             data["organization"]=organizationId.ToString("D");
             string plan=RememberPlan(current,organization,null);
             if(plan!=null)data["planType"]=plan;
+            var historySince=new DateTimeOffset(since);
+            var planAt=Date(Field(savedPlan,"at"));
+            // The same organization can be shared on Team or Enterprise. Only a
+            // previously confirmed personal plan can bind older history to this account.
+            if((plan=="Free" || plan=="Pro" || plan=="Max" || plan=="Ultra") &&
+                planAt.HasValue && planAt.Value<historySince)historySince=planAt.Value;
+            EstimateHistory(data,samples,organizationId.ToString("D"),historySince.ToUnixTimeMilliseconds(),latestTime);
         }
         return data;
+    }
+    static void EstimateHistory(JsonObject data,IList samples,string organization,long since,long latest) {
+        var ordered=new SortedDictionary<long,JsonObject>();
+        foreach(object sample in samples) {
+            var item=sample as JsonObject;
+            var time=Field(item,"t");
+            if(!(time is int || time is long) ||
+                !String.Equals(Field(item,"org") as string,organization,StringComparison.OrdinalIgnoreCase))continue;
+            long timestamp=Convert.ToInt64(time,CultureInfo.InvariantCulture);
+            if(timestamp>=since && timestamp<=latest)ordered[timestamp]=Field(item,"u") as JsonObject;
+        }
+        long before=0, fiveEstimate=0, weekEstimate=0;
+        double? pastFive=null, pastWeek=null;
+        foreach(var reading in ordered) {
+            var five=Number(Field(reading.Value,"fh"));
+            var week=Number(Field(reading.Value,"sd"));
+            fiveEstimate=EstimateReset(five,pastFive,reading.Key,before,false,fiveEstimate);
+            weekEstimate=EstimateReset(week,pastWeek,reading.Key,before,true,weekEstimate);
+            before=reading.Key;
+            pastFive=five;
+            pastWeek=week;
+        }
+        var primary=Field(data,"primary") as JsonObject;
+        var secondary=Field(data,"secondary") as JsonObject;
+        if(primary!=null)primary["estimatedResetsAt"]=fiveEstimate>0?(object)fiveEstimate:null;
+        if(secondary!=null)secondary["estimatedResetsAt"]=weekEstimate>0?(object)weekEstimate:null;
     }
     internal static void EstimateResets(JsonObject data,JsonObject previous) {
         var organization=Field(data,"organization") as string;
@@ -397,23 +430,25 @@ sealed class ClaudeDesktopQuota
         foreach(var name in new[]{"primary","secondary"}) {
             var window=Field(data,name) as JsonObject;
             if(window==null)continue;
+            if(Field(window,"estimatedResetsAt")!=null)continue;
             window["estimatedResetsAt"]=null;
             if(!sameOrganization || !at.HasValue || !before.HasValue || at<before)continue;
-            EstimateReset(window,Field(previous,name) as JsonObject,at.Value,before.Value,name=="secondary");
+            var priorWindow=Field(previous,name) as JsonObject;
+            long estimate=EstimateReset(Number(Field(window,"usedPercent")),Number(Field(priorWindow,"usedPercent")),
+                at.Value.ToUnixTimeMilliseconds(),before.Value.ToUnixTimeMilliseconds(),name=="secondary",
+                (long)(Number(Field(priorWindow,"estimatedResetsAt"))??0));
+            if(estimate>0)window["estimatedResetsAt"]=estimate;
         }
     }
-    static void EstimateReset(JsonObject window,JsonObject previous,DateTimeOffset at,DateTimeOffset before,bool weekly) {
-        var used=Number(Field(window,"usedPercent"));
-        var previousUsed=Number(Field(previous,"usedPercent"));
-        if(!used.HasValue || !previousUsed.HasValue)return;
+    static long EstimateReset(double? used,double? previousUsed,long at,long before,bool weekly,long estimate) {
+        if(!(used>=0 && used<=100) || !(previousUsed>=0 && previousUsed<=100))return 0;
         long period=weekly?7*24*3600:5*3600;
-        long timestamp=at.ToUnixTimeSeconds();
-        long estimate=(long)(Number(Field(previous,"estimatedResetsAt"))??0);
+        long timestamp=at/1000;
         bool transition=weekly?previousUsed>0 && used==0:previousUsed==0 && used>0;
-        if(at>before && transition && at-before<TimeSpan.FromSeconds(period))estimate=timestamp+period;
+        if(at>before && transition && at-before<period*1000)estimate=timestamp+period;
         if(weekly && estimate>0 && estimate<=timestamp)estimate+=period*(1+(timestamp-estimate)/period);
-        if(!weekly && (used==0 || used<previousUsed))return;
-        if(estimate>timestamp)window["estimatedResetsAt"]=estimate;
+        if(!weekly && (used==0 || used<previousUsed))return 0;
+        return estimate>timestamp?estimate:0;
     }
     public JsonObject Read(int revision) {return Read(revision,Folder(),DesktopStartedAt());}
     internal JsonObject Read(int revision,string folder,DateTime? started) {
