@@ -1,11 +1,9 @@
 ﻿param(
-    [string]$AquariumRoot,
     [string]$OutputPath
 )
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-if (!$AquariumRoot) { $AquariumRoot = 'D:\鱼缸管理' }
 if (!$OutputPath) { $OutputPath = Join-Path $root 'dist\余量观测台.exe' }
 
 $dist = Split-Path -Parent $OutputPath
@@ -29,17 +27,12 @@ $resources = @(
     "/resource:$root\界面\device-battery.css,TabletBattery.css"
     "/resource:$root\界面\devices\deathadder-v2-x.png,TabletBattery.mouse.png"
     "/resource:$root\界面\devices\mchose-k99-v2.png,TabletBattery.keyboard.png"
-    "/resource:$AquariumRoot\index.html,Tank.index.html"
-    "/resource:$AquariumRoot\config.js,Tank.config.js"
-    "/resource:$AquariumRoot\gateway-data.js,Tank.gateway-data.js"
-    "/resource:$AquariumRoot\lib\three.min.js,Tank.three.min.js"
-    "/resource:$AquariumRoot\desktop\app.ico,Tank.app.ico"
 )
 
 $icon = Join-Path $root '测试\app.ico'
 if (!(Test-Path $icon)) { $icon = Join-Path $root '余量观测台.ico' }
 $options = '/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001'
-& $compiler @options "/win32icon:$icon" "/out:$OutputPath" @references @resources @sources "$AquariumRoot\desktop\AquariumView.cs"
+& $compiler @options "/win32icon:$icon" "/out:$OutputPath" @references @resources @sources
 if ($LASTEXITCODE -ne 0) { throw 'Compilation failed.' }
 
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem

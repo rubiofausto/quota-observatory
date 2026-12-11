@@ -3,7 +3,6 @@ using Microsoft.Web.WebView2.WinForms;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Drawing.Drawing2D;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
@@ -269,10 +268,6 @@ internal sealed class PanelWindow : Form
 
 	private CoreWebView2Environment networkEnvironment;
 
-	private AquariumView aquarium;
-
-	private int aquariumRadius;
-
 	private bool readingResetForecast;
 
 	private readonly Dictionary<string, Tuple<int, DateTime>> resetForecasts = new Dictionary<string, Tuple<int, DateTime>>();
@@ -300,8 +295,6 @@ internal sealed class PanelWindow : Form
 	private Dictionary<string, object> tabletForecasts;
 
 	private DateTime tabletMatchRefreshAt;
-
-	private readonly string aquariumGatewayFile = Path.Combine(Path.GetPathRoot(Application.StartupPath), "鱼缸管理", "desktop", "gateway-address.txt");
 
 	private readonly string windowSizeFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuotaPanel", "window-size.txt");
 
@@ -583,11 +576,7 @@ internal sealed class PanelWindow : Form
 						await SetDeviceBatteryPolling();
 						break;
 					default:
-						if (command.StartsWith("aquariumBounds:", StringComparison.Ordinal))
-						{
-							await SetAquariumBounds(command.Substring("aquariumBounds:".Length));
-						}
-						else if (command.StartsWith("phoneAlias:", StringComparison.Ordinal))
+						if (command.StartsWith("phoneAlias:", StringComparison.Ordinal))
 						{
 							string[] array2 = command.Split(new char[1] { ':' }, 3);
 							object value;
@@ -816,86 +805,6 @@ internal sealed class PanelWindow : Form
 				matchNotice = new MatchNotice(this);
 			}
 			matchNotice.Present(item, tuple.Item2, matchLight);
-		}
-	}
-
-	private async Task SetAquariumBounds(string value)
-	{
-		if (base.IsDisposed || base.Disposing)
-		{
-			return;
-		}
-		if (value.Length == 0)
-		{
-			if (aquarium != null)
-			{
-				aquarium.Hide();
-			}
-			return;
-		}
-		string[] fields = value.Split(',');
-		int[] dimensions = new int[6];
-		if (fields.Length != dimensions.Length)
-		{
-			return;
-		}
-		for (int i = 0; i < dimensions.Length; i++)
-		{
-			if (!int.TryParse(fields[i], out dimensions[i]))
-			{
-				return;
-			}
-		}
-		Rectangle bounds = Rectangle.Intersect(browser.ClientRectangle, new Rectangle(dimensions[0], dimensions[1], dimensions[2], dimensions[3]));
-		if (bounds.Width <= 0 || bounds.Height <= 0 || dimensions[5] <= 0)
-		{
-			return;
-		}
-		bool first = aquarium == null;
-		if (first)
-		{
-			aquarium = new AquariumView(aquariumGatewayFile)
-			{
-				Visible = false
-			};
-			base.Controls.Add(aquarium);
-			aquarium.BringToFront();
-		}
-		int radius = Math.Min(Math.Max(0, dimensions[4]), Math.Min(bounds.Width, bounds.Height) / 2);
-		if (first || aquarium.Size != bounds.Size || aquariumRadius != radius)
-		{
-			aquariumRadius = radius;
-			Region region = aquarium.Region;
-			aquarium.Region = AquariumRegion(bounds.Size, radius);
-			if (region != null)
-			{
-				region.Dispose();
-			}
-		}
-		aquarium.Bounds = bounds;
-		aquarium.SetEmbeddedZoom((double)dimensions[5] / 1000.0);
-		aquarium.Show();
-		if (first)
-		{
-			await aquarium.OpenAsync();
-		}
-	}
-
-	private static Region AquariumRegion(Size size, int radius)
-	{
-		if (radius == 0)
-		{
-			return null;
-		}
-		int num = radius * 2;
-		using (GraphicsPath graphicsPath = new GraphicsPath())
-		{
-			graphicsPath.AddArc(0, 0, num, num, 180f, 90f);
-			graphicsPath.AddArc(size.Width - num, 0, num, num, 270f, 90f);
-			graphicsPath.AddArc(size.Width - num, size.Height - num, num, num, 0f, 90f);
-			graphicsPath.AddArc(0, size.Height - num, num, num, 90f, 90f);
-			graphicsPath.CloseFigure();
-			return new Region(graphicsPath);
 		}
 	}
 

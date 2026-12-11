@@ -75,7 +75,6 @@
         var tabIcons={
             quota:'<svg class="desktop-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20a8 8 0 1 0-8-8"/><path d="M12 14l4-4"/><circle cx="12" cy="14" r="1.5" fill="currentColor" stroke="none"/></svg>',
             battery:'<svg class="desktop-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2"/><path d="M6 11h6v2H6z" fill="currentColor" stroke="none"/></svg>',
-            aquarium:'<svg class="desktop-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12c2-3 5-3 7 0s5 3 7 0 4-3 6 0"/><path d="M2 17c2-3 5-3 7 0s5 3 7 0 4-3 6 0"/></svg>',
             match:'<svg class="desktop-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
         };
         function tabInner(iconKey,label) {
@@ -87,10 +86,9 @@
         tabs.setAttribute('role','tablist');
         tabs.setAttribute('aria-label','桌面看板');
         tabs.innerHTML='<button type="button" id="desktopQuotaTab" role="tab" aria-controls="desktopQuotaPage" aria-selected="true">'+tabInner('quota','余量观测')+'</button>'+
-            '<button type="button" id="deviceBatteryTab" role="tab" aria-controls="deviceBatteryPage" aria-selected="false" tabindex="-1">'+tabInner('battery','设备电量')+'</button>'+
-            (tablet?'':'<button type="button" id="aquariumTab" role="tab" aria-controls="aquariumPage" aria-selected="false" tabindex="-1">'+tabInner('aquarium','鱼缸管理')+'</button>');
+            '<button type="button" id="deviceBatteryTab" role="tab" aria-controls="deviceBatteryPage" aria-selected="false" tabindex="-1">'+tabInner('battery','设备电量')+'</button>';
         var buttons=Array.prototype.slice.call(tabs.children);
-        var quotaTab=buttons[0], batteryTab=buttons[1], aquariumTab=tablet?null:buttons[2];
+        var quotaTab=buttons[0], batteryTab=buttons[1];
         var quotaPage=document.createElement('div');
         quotaPage.id='desktopQuotaPage';
         quotaPage.setAttribute('role','tabpanel');
@@ -115,16 +113,6 @@
         main.appendChild(batteryPage);
 
         var pages=[quotaPage,batteryPage];
-        var aquariumPage=null;
-        if(!tablet) {
-            aquariumPage=document.createElement('section');
-            aquariumPage.id='aquariumPage';
-            aquariumPage.setAttribute('role','tabpanel');
-            aquariumPage.setAttribute('aria-labelledby',aquariumTab.id);
-            aquariumPage.hidden=true;
-            main.appendChild(aquariumPage);
-            pages.push(aquariumPage);
-        }
         if(typeof window.createMatchPage==='function') {
             var matches=window.createMatchPage();
             matches.tab.innerHTML=tabInner('match',matches.tab.textContent || '比赛预告');
@@ -133,32 +121,7 @@
             buttons.push(matches.tab);
             pages.push(matches.page);
         }
-        var active=0, aquariumBounds='';
-        var themeMenu=document.getElementById('themeMenu');
-        function positionAquarium() {
-            if(!aquariumPage)return;
-            var bounds='';
-            if(pages[active]===aquariumPage && (!themeMenu || themeMenu.hidden)) {
-                var box=aquariumPage.getBoundingClientRect();
-                var scale=box.width/aquariumPage.offsetWidth;
-                if(!scale)return;
-                var inset=scale;
-                var ratio=window.devicePixelRatio;
-                var left=Math.round((box.left+inset)*ratio);
-                var top=Math.round((box.top+inset)*ratio);
-                var right=Math.round((box.right-inset)*ratio);
-                var bottom=Math.round((box.bottom-inset)*ratio);
-                bounds=[left,top,right-left,bottom-top,Math.round(11*scale*ratio),Math.round(1000*scale)].join(',');
-            }
-            if(bounds===aquariumBounds)return;
-            aquariumBounds=bounds;
-            bridge.postMessage('aquariumBounds:'+bounds);
-        }
-        if(!tablet) {
-            window.addEventListener('resize',positionAquarium);
-            if(themeMenu && window.MutationObserver)new MutationObserver(positionAquarium).observe(themeMenu,{attributes:true,attributeFilter:['hidden']});
-        }
-
+        var active=0;
         function select(index) {
             if(active===index)return;
             if(pages[active].id==='deviceBatteryPage')bridge.postMessage('deviceBatteryClose');
@@ -174,7 +137,6 @@
                 bridge.postMessage('deviceBatteryOpen');
             }
             if(pages[index].id==='matchSchedulePage')bridge.postMessage('matchScheduleOpen');
-            if(!tablet)positionAquarium();
         }
 
         buttons.forEach(function(button,i) {

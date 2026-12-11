@@ -42,11 +42,7 @@ header.has-inline-tabs .desktop-page-tabs button[aria-selected="true"] {
 .desktop-tab-icon { width: 17px; height: 17px; flex: none; }
 .desktop-tab-label { line-height: 1; }
 #desktopQuotaPage { display: contents; }
-#desktopQuotaPage[hidden], #deviceBatteryPage[hidden], #aquariumPage[hidden], #deviceBatteryPage [hidden] { display: none; }
-#aquariumPage {
-    flex: 1; min-height: 0; margin-top: 12px;
-    border: 1px solid #435049; border-radius: 12px; background: #efe7dc;
-}
+#desktopQuotaPage[hidden], #deviceBatteryPage[hidden], #deviceBatteryPage [hidden] { display: none; }
 #deviceBatteryPage {
     flex: 1; min-height: 0; overflow: auto; margin-top: 18px;
 }
@@ -111,7 +107,6 @@ header.has-inline-tabs .desktop-page-tabs button[aria-selected="true"] {
 .device-battery-status-name svg { width: 18px; height: 18px; }
 .device-battery-status-name b { font-weight: 600; font-size: 14px; }
 .device-battery-status-list small { font-size: 13px; text-align: right; }
-[data-theme="light"] #aquariumPage { border-color: #bbc8cf; }
 [data-theme="light"] .desktop-page-tabs button[aria-selected="true"] { color: #096f8a; border-color: #096f8a; background: #e0f3f7; }
 [data-theme="light"] header.has-inline-tabs .desktop-page-tabs {
     background: #e1eaef; border-color: #c5d4dc;
@@ -144,7 +139,6 @@ header.has-inline-tabs .desktop-page-tabs button[aria-selected="true"] {
 [data-theme="light"] .device-battery-status-list { border-color: #bbc8cf; background: #f5f8fa; color: #4e626c; }
 [data-theme="light"] .device-battery-status-list li + li { border-top-color: #bbc8cf; }
 [data-theme="light"] .device-battery-status-name span { color: #096f8a; }
-[data-theme="brutal"] #aquariumPage { border-color: #111111; }
 [data-theme="brutal"] .desktop-page-tabs button[aria-selected="true"] { background: #ffe14d; border-color: #111111; color: #111111; }
 [data-theme="brutal"] header.has-inline-tabs .desktop-page-tabs {
     background: #f5f2e6; border: 2px solid #111111; border-radius: 9px;
