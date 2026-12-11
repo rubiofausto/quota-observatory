@@ -14,6 +14,7 @@ using JsonObject = System.Collections.Generic.Dictionary<string,object>;
 sealed class ClaudeDesktopQuota
 {
     const int BlockHeaderSize=8192, EntrySize=256, MaxUsageSize=64*1024, MaxHistorySize=1024*1024;
+    const int FiveHourRecoveryPoints=30, FiveHourRecoveryGapMinutes=30;
     internal const string HistoryName="plan-usage-history.json";
     internal const string WeeklyResetName="claude-weekly-reset.json";
     const uint BlockMagic=0xC104CAC3;
@@ -454,8 +455,7 @@ sealed class ClaudeDesktopQuota
         bool sameOrganization=Equals(organization,Field(previous,"organization"));
         foreach(var name in new[]{"primary","secondary"}) {
             var window=Field(data,name) as JsonObject;
-            if(window==null)continue;
-            if(Field(window,"estimatedResetsAt")!=null)continue;
+            if(window==null || Field(window,"resetsAt")!=null || Field(window,"estimatedResetsAt")!=null)continue;
             window["estimatedResetsAt"]=null;
             if(!sameOrganization || !at.HasValue || !before.HasValue || at<before)continue;
             var priorWindow=Field(previous,name) as JsonObject;
@@ -469,10 +469,15 @@ sealed class ClaudeDesktopQuota
         if(!(used>=0 && used<=100) || !(previousUsed>=0 && previousUsed<=100))return 0;
         long period=weekly?7*24*3600:5*3600;
         long timestamp=at/1000;
-        bool transition=weekly?previousUsed>0 && used==0:previousUsed==0 && used>0;
-        if(at>before && transition && at-before<period*1000)estimate=timestamp+period;
+        long gap=at-before;
+        if(!weekly && used==0)return 0;
+        if(gap>0) {
+            if(!weekly && previousUsed-used>=FiveHourRecoveryPoints)
+                return gap<=FiveHourRecoveryGapMinutes*60*1000?timestamp+period:0;
+            bool transition=weekly?previousUsed>0 && used==0:previousUsed==0;
+            if(transition && gap<period*1000)estimate=timestamp+period;
+        }
         if(weekly && estimate>0 && estimate<=timestamp)estimate+=period*(1+(timestamp-estimate)/period);
-        if(!weekly && (used==0 || used<previousUsed))return 0;
         return estimate>timestamp?estimate:0;
     }
     public JsonObject Read(int revision) {return Read(revision,Folder(),DesktopStartedAt());}

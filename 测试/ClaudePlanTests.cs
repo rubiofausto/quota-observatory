@@ -56,6 +56,7 @@ static class ClaudePlanTests
                 throw new Exception("Ignore an incomplete new-format entry");
             SqlCacheHistory(root,cache);
             Forecasts(root);
+            FiveHourRecoveryForecasts(root);
             BackfillForecasts(root);
             CalibratedWeeklyReset(root);
             Console.WriteLine("Claude checks passed");
@@ -228,6 +229,51 @@ static class ClaudePlanTests
         var value=reading["estimatedResetsAt"];
         long? actual=value==null?(long?)null:Convert.ToInt64(value);
         if(actual!=expected || reading["resetsAt"]!=null)throw new Exception(label);
+    }
+    static void FiveHourRecoveryForecasts(string root) {
+        var start=new DateTimeOffset(Recent);
+        var recoveredAt=start.AddMinutes(15);
+        var expected=recoveredAt.AddHours(5).ToUnixTimeSeconds();
+        var prior=ForecastReading(start,95,25,Org);
+        var small=ForecastReading(recoveredAt,93,26,Org);
+        ClaudeDesktopQuota.EstimateResets(small,prior);
+        CheckForecast(small,"primary",null,"A small increase does not start a five-hour estimate");
+        var late=ForecastReading(start.AddMinutes(31),20,26,Org);
+        ClaudeDesktopQuota.EstimateResets(late,prior);
+        CheckForecast(late,"primary",null,"Do not guess across a long gap in observations");
+        var other=ForecastReading(recoveredAt,20,26,OtherOrg);
+        ClaudeDesktopQuota.EstimateResets(other,prior);
+        CheckForecast(other,"primary",null,"Do not estimate from a different workspace's recovery");
+
+        var cachePath=Path.Combine(root,"recovery-cache.json");
+        var cache=new QuotaCache(cachePath);
+        cache.Resolve(prior,Account);
+        CheckForecast(SaveForecast(cache,OtherAccount,recoveredAt,20,26,Org),"primary",null,
+            "Do not estimate from a different account's recovery");
+        var recovered=SaveForecast(cache,Account,recoveredAt,20,26,Org);
+        CheckForecast(recovered,"primary",expected,"A change from 5% to 80% starts a five-hour estimate");
+        var next=SaveForecast(new QuotaCache(cachePath),Account,recoveredAt.AddMinutes(5),18,26,Org);
+        CheckForecast(next,"primary",expected,"Small fluctuations keep the original observation time after restart");
+
+        var official=ForecastReading(recoveredAt.AddMinutes(6),19,26,Org);
+        var primary=(Dictionary<string,object>)official["primary"];
+        long exact=expected-174;
+        primary["resetsAt"]=exact;
+        ClaudeDesktopQuota.EstimateResets(official,next);
+        if(!Equals(primary["resetsAt"],exact) || primary.ContainsKey("estimatedResetsAt"))
+            throw new Exception("An official reset time takes precedence over a forecast");
+
+        Profile(root,Account);
+        var plan=Path.Combine(root,"recovery-plan.json");
+        File.WriteAllText(plan,PersonalPlan(Account,Org,"Pro",Recent.AddDays(-1)));
+        History(Path.Combine(root,ClaudeDesktopQuota.HistoryName),
+            Sample(Recent.AddMinutes(-20),Org,"{\"fh\":95,\"sd\":25}"),
+            Sample(Recent.AddMinutes(-5),Org,"{\"fh\":1,\"sd\":26}"),
+            Sample(Recent,Org,"{\"fh\":5,\"sd\":26}"));
+        var backfilled=Read(new ClaudeDesktopQuota(plan),root,0);
+        CheckUsage(backfilled,5.0,26.0);
+        CheckForecast(backfilled,"primary",start.AddMinutes(295).ToUnixTimeSeconds(),
+            "Backfill 5% to 99% using its first observation, even after subsequent use");
     }
     static void BackfillForecasts(string root) {
         Profile(root,Account);
