@@ -47,9 +47,9 @@ function createPage() {
         return elements.get(id);
     };
     const context = vm.createContext({
-        Date: Clock, el: element, lanPanel: false, navigator: { onLine: true },
+        Date: Clock, window:{}, el: element, lanPanel: false, navigator: { onLine: true },
         localStorage: { getItem: () => null, setItem: noop },
-        gauges: ['#1', '#2', '#3'].map(color => ({ quotaGauge: { color, value: null } })),
+        gauges: ['#1', '#2', '#3', '#4'].map(color => ({ quotaGauge: { color, value: null } })),
         draw(gauge, color, value) { gauge.quotaGauge = { color, value }; },
         showResetCards: noop, finishSnapshotFlip: noop, updateAccountSnapshot: noop,
         renderNetwork: noop, renderNetworkScores: noop, renderResetForecast: noop, rememberAgent: noop,
@@ -87,9 +87,9 @@ assert.deepEqual([desktop.text('left'), desktop.text('accountAlias')], [dash, ''
 active('B', 'Beta', { primary: { ...fiveHour, usedPercent: 25 } });
 assert.deepEqual([desktop.text('left'), desktop.text('accountAlias')], [75, 'Beta']);
 active('A', 'Alpha', { ok: false, cached: true, state: 'error' });
-assert.deepEqual([desktop.text('left'), desktop.text('accountAlias'), desktop.context.otherAccounts.length], [11, 'Alpha', 1]);
+assert.deepEqual([desktop.text('left'), desktop.text('accountAlias'), desktop.context.accountViews[''].others.length], [11, 'Alpha', 1]);
 active('A', 'Alpha', { primary: null, secondary: null });
-assert.equal(desktop.context.otherAccounts[0].primary, fiveHour, 'Empty response lost the backup reading');
+assert.equal(desktop.context.accountViews[''].others[0].primary, fiveHour, 'Empty response lost the backup reading');
 active('A', 'Alpha', { ok: false, cached: true, state: 'error' });
 deliver(reading({ type: 'claude', state: 'waiting', ok: false, cached: true }));
 deliver(reading({ type: 'antigravity', state: 'ready' }));
@@ -206,7 +206,7 @@ assert.deepEqual(snapResetParent.toggled, ['done', true]);
 assert.equal(snapShortFill.textContent, '100%');
 assert.equal(snapEls.snapshotReset.textContent, '已重置');
 phone.run(part(mobile, 'function showSnapshot(', 'function show(data)'));
-for (const id of ['mobileSnapshotShort', 'mobileSnapshotLong']) {
+for (const id of ['mobileSnapshotShort', 'mobileSnapshotLong','claudeMobileSnapshotShort','claudeMobileSnapshotLong','antigravityMobileSnapshotShort','antigravityMobileSnapshotLong','grokMobileSnapshotShort','grokMobileSnapshotLong']) {
     Object.assign(phone.context.el(id), { firstElementChild: { style: {} }, lastElementChild: {} });
 }
 phone.context.show(mobilePayload(reading({ snapshot: { primary: { usedPercent: 0 }, secondary: week } })));
@@ -249,6 +249,47 @@ desktop.context.showAccounts({ accountKey: 'FREE', accountName: 'Free main', bac
 desktop.context.updateAccountSnapshot(now);
 assert.equal(snapPanel.hidden, true);
 assert.equal(syncedSnapshot, null);
+
+for (const agent of ['claude','antigravity','grok']) {
+    const backup = { ...betaBackup, weeklyOnly: agent==='grok', primary: agent==='grok'?null:fiveHour };
+    const name = agent+'SnapshotName', key=agent+'-A';
+    desktop.context.webview.postMessage = message => {
+        assert(message.startsWith('phoneAlias:'+key+':'));
+        const row = JSON.parse(message.split(':').slice(2).join(':'));
+        assert.equal(row.agent,agent);
+        assert.equal(row.snapshot.name,'Beta');
+        assert(!('key' in row.snapshot));
+    };
+    for (const id of ['Short','Long']) {
+        const meter = desktop.context.el(agent+'Snapshot'+id);
+        Object.assign(meter, { getAttribute:()=>'', firstElementChild:{style:{},dataset:{}}, parentElement:{} });
+    }
+    desktop.context.el(agent+'SnapshotReset').parentElement=snapResetParent;
+    deliver(reading({type:agent,accountKey:key,accountName:'Name',state:'ready',backupAccounts:[backup]}));
+    assert.equal(desktop.text(agent+'AccountAlias'),'Name');
+    assert.equal(desktop.text(name),'Beta');
+    assert.equal(desktop.context.el(agent+'SnapshotShort').parentElement.hidden,agent==='grok');
+    phone.context.show({[agent]:reading({displayName:'Name',state:'ready',snapshot:{...backup,name:'Beta'}})});
+    assert.equal(phone.text(agent+'MobileSnapshotName'),'Beta');
+    assert.equal(phone.text(agent+'Alias'),'Name');
+    deliver({type:agent,state:'syncing'});
+    assert.equal(desktop.text(agent+'AccountAlias'),'');
+    assert.equal(desktop.context.el(agent+'OtherAccount').hidden,true);
+    phone.context.show({[agent]:{state:'signedOut'}});
+    assert.equal(phone.context.el(agent+'MobileSnapshot').hidden,true);
+}
+assert.match(desktop.context.QuotaDisplay.backupReset({primary:{estimatedResetsAt:now/1000+3600}},now,true),/^预计/);
+assert.equal(desktop.context.QuotaDisplay.backupReset({primary:{estimatedResetsAt:null,usedPercent:0}},now,true),'未知');
+for (const prefix of ['', 'antigravity','grok']) {
+    const id=prefix || 'codex';
+    const onlyWeek=reading({type:id,primary:null,secondary:{...week,resetsAt:now/1000+7200},weeklyOnly:true,state:'ready'});
+    deliver(onlyWeek);
+    phone.context.show(prefix?{[prefix]:onlyWeek}:onlyWeek);
+    assert.equal(desktop.text(prefix?prefix+'Left':'left'),3);
+    assert.equal(phone.text(prefix?prefix+'Short':'short'),3);
+}
+assert(lanPanel.includes('safe(renderGrok, data.grok'));
+console.log('PASS: independent agent names, mobile snapshots, weekly-only and sign-out.');
 
 // Legacy iPad Safari JS & CSS compatibility guard
 const babelPath = path.resolve(__dirname, '../源码/tablet-build/node_modules/@babel/standalone');

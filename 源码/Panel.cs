@@ -203,10 +203,6 @@ internal sealed class PanelWindow : Form
 
 	private readonly QuotaCache grokHistory = CreateQuotaCache("grok");
 
-	private string antigravityScope;
-
-	private string grokScope;
-
 	private DateTime lastQuotaAt;
 
 	private FileSystemWatcher accountWatcher;
@@ -271,6 +267,8 @@ internal sealed class PanelWindow : Form
 
 	private FileSystemWatcher grokPersistence;
 
+	private FileSystemWatcher grokLogin;
+
 	private bool readingGrok;
 
 	private bool grokPending;
@@ -293,11 +291,7 @@ internal sealed class PanelWindow : Form
 
 	private Dictionary<string, object> mobileQuota;
 
-	private string mobileSnapshotKey;
-
-	private object mobileDisplayName;
-
-	private object mobileSnapshot;
+	private readonly Dictionary<string, Dictionary<string, object>> mobileViews = new Dictionary<string, Dictionary<string, object>>();
 
 	private string[] mobileAgentOrder;
 
@@ -370,34 +364,6 @@ internal sealed class PanelWindow : Form
 	}
 
 	
-	string ResolveCacheScope(Dictionary<string, object> data, QuotaCache history, ref string remembered)
-	{
-		object scope;
-		data.TryGetValue("cacheScope", out scope);
-		data.Remove("cacheScope");
-		object state;
-		data.TryGetValue("state", out state);
-		if (object.Equals(state, "signedOut"))
-		{
-			remembered = null;
-			return null;
-		}
-		string key = scope as string;
-		if (string.IsNullOrEmpty(key))
-		{
-			key = remembered;
-		}
-		if (string.IsNullOrEmpty(key))
-		{
-			key = history.LatestScope();
-		}
-		if (!string.IsNullOrEmpty(key))
-		{
-			remembered = key;
-		}
-		return key;
-	}
-
 	private static MatchSchedule CreateMatchSchedule()
 	{
 		string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuotaPanel");
@@ -620,15 +586,20 @@ internal sealed class PanelWindow : Form
 					default:
 						if (command.StartsWith("phoneAlias:", StringComparison.Ordinal))
 						{
-							string[] array2 = command.Split(new char[1] { ':' }, 3);
-							object value;
-							if (array2.Length == 3 && mobileQuota != null && mobileQuota.TryGetValue("accountKey", out value) && object.Equals(value, array2[1]))
+							var parts = command.Split(new char[] { ':' }, 3);
+							if (parts.Length == 3)
 							{
-								Dictionary<string, object> dictionary = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(array2[2]);
-								mobileSnapshotKey = array2[1];
-								dictionary.TryGetValue("displayName", out mobileDisplayName);
-								dictionary.TryGetValue("snapshot", out mobileSnapshot);
-								UpdateMobileData();
+								var view = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(parts[2]);
+								object name, owner;
+								string agent = view.TryGetValue("agent", out name) ? name as string : "codex";
+								var card = agent == "codex" ? mobileQuota : agent == "claude" ? claudeQuota :
+									agent == "antigravity" ? antigravityQuota : agent == "grok" ? grokQuota : null;
+								if (card != null && card.TryGetValue("accountKey", out owner) && object.Equals(owner, parts[1]))
+								{
+									view["owner"] = owner;
+									mobileViews[agent] = view;
+									UpdateMobileData();
+								}
 							}
 						}
 						else if (command.StartsWith("agentOrder:", StringComparison.Ordinal))
@@ -718,6 +689,7 @@ internal sealed class PanelWindow : Form
 			{
 				grokPersistence.Dispose();
 			}
+			if (grokLogin != null) grokLogin.Dispose();
 			if (preview != null)
 			{
 				preview.Dispose();
@@ -1184,8 +1156,7 @@ internal sealed class PanelWindow : Form
 	{
 		string scope = string.IsNullOrEmpty(claudeAccount) ? null : CodexQuota.AccountKey(claudeAccount);
 		ClaudeDesktopQuota.EstimateResets(data, claudeHistory.LastReading(scope));
-		data = claudeHistory.Resolve(data, scope);
-		data.Remove("organization");
+		data = claudeHistory.Card("claude", data, scope);
 		string text = new JavaScriptSerializer().Serialize(data);
 		if (!(claudeJson == text))
 		{
@@ -1361,7 +1332,9 @@ internal sealed class PanelWindow : Form
 
 	private void PublishAntigravity(Dictionary<string, object> data)
 	{
-		data = antigravityHistory.Resolve(data, ResolveCacheScope(data, antigravityHistory, ref antigravityScope));
+		object scope;
+		data.TryGetValue("cacheScope", out scope);
+		data = antigravityHistory.Card("antigravity", data, scope as string);
 		antigravityQuota = data;
 		RefreshFloatingQuota();
 		browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(data));
@@ -1415,13 +1388,13 @@ internal sealed class PanelWindow : Form
 		}
 	}
 
-	private FileSystemWatcher WatchGrok(string folder)
+	private FileSystemWatcher WatchGrok(string folder, string filter)
 	{
 		if (!Directory.Exists(folder))
 		{
 			return null;
 		}
-		FileSystemWatcher fileSystemWatcher = new FileSystemWatcher(folder, "*.blob");
+		FileSystemWatcher fileSystemWatcher = new FileSystemWatcher(folder, filter);
 		try
 		{
 			fileSystemWatcher.SynchronizingObject = this;
@@ -1458,6 +1431,7 @@ internal sealed class PanelWindow : Form
 	{
 		if (!base.IsDisposed && !base.Disposing)
 		{
+			grokRevision++;
 			grokPending = true;
 			if (!grokDelay.Enabled)
 			{
@@ -1470,7 +1444,9 @@ internal sealed class PanelWindow : Form
 
 	private void PublishGrok(Dictionary<string, object> data)
 	{
-		data = grokHistory.Resolve(data, ResolveCacheScope(data, grokHistory, ref grokScope));
+		object scope;
+		data.TryGetValue("cacheScope", out scope);
+		data = grokHistory.Card("grok", data, scope as string);
 		grokQuota = data;
 		RefreshFloatingQuota();
 		browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(data));
@@ -1495,8 +1471,9 @@ internal sealed class PanelWindow : Form
 		{
 			if (grokPersistence == null)
 			{
-				grokPersistence = WatchGrok(GrokDesktopQuota.PersistenceFolder());
+				grokPersistence = WatchGrok(GrokDesktopQuota.PersistenceFolder(), "*.blob");
 			}
+			if (grokLogin == null) grokLogin = WatchGrok(GrokDesktopQuota.AppDataFolder(), "desktop-status.json");
 			Dictionary<string, object> data = await Task.Run(() => GrokDesktopQuota.Read());
 			if (!base.IsDisposed && !base.Disposing && revision == grokRevision)
 			{
@@ -1904,7 +1881,7 @@ internal sealed class PanelWindow : Form
 		{
 			if (currentQuota != null && lastQuotaAt > requestedAt && data.ContainsKey("accountKey") && object.Equals(data["accountKey"], currentQuota["accountKey"]))
 			{
-				string[] array = new string[3] { "at", "primary", "secondary" };
+				string[] array = new string[4] { "at", "primary", "secondary", "weeklyOnly" };
 				foreach (string key in array)
 				{
 					if (currentQuota.ContainsKey(key))
@@ -1966,27 +1943,16 @@ internal sealed class PanelWindow : Form
 		{
 			value = null;
 		}
-		else if (value == null)
-		{
-			value = codexHistory.LatestScope();
-		}
-		string owner = data.ContainsKey("accountKey") ? value as string : null;
+		string owner = value as string;
 		object plan;
 		if (data.TryGetValue("planType", out plan) && !QuotaCache.HasReading(data))
 		{
 			codexHistory.UpdateKnownPlan(owner, plan as string);
 		}
-		data = codexHistory.Resolve(data, value as string);
-		data["type"] = "codex";
-		mobileQuota = data;
+		mobileQuota = codexHistory.Card("codex", data, owner);
 		RefreshFloatingQuota();
 		UpdateMobileData();
-		var message = new Dictionary<string, object>(data);
-		if (!string.IsNullOrEmpty(owner))
-		{
-			message["backupAccounts"] = CodexQuota.BackupAccounts(codexHistory, owner);
-		}
-		browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(message));
+		browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(mobileQuota));
 	}
 
 	private void SetMobileAgentOrder(string value)
@@ -2002,90 +1968,48 @@ internal sealed class PanelWindow : Form
 		}
 	}
 
+	private Dictionary<string, object> MobileCard(string agent, Dictionary<string, object> source)
+	{
+		var card = new Dictionary<string, object>();
+		if (source == null) return card;
+		object value;
+		foreach (string field in new[] { "primary", "secondary", "state", "at", "ok", "cached", "weeklyOnly", "planType", "resetCardCount", "resetCardExpiries" })
+			if (source.TryGetValue(field, out value)) card[field] = value;
+		Dictionary<string, object> view;
+		if (source.TryGetValue("accountKey", out value) && mobileViews.TryGetValue(agent, out view) && object.Equals(value, view["owner"]))
+		{
+			if (view.TryGetValue("displayName", out value)) card["displayName"] = value;
+			if (view.TryGetValue("snapshot", out value)) card["snapshot"] = value;
+		}
+		else
+		{
+			mobileViews.Remove(agent);
+		}
+		return card;
+	}
+
 	private void UpdateMobileData()
 	{
 		if (preview != null)
 		{
-			object value = null;
-			object value2 = null;
-			object value3 = null;
-			object value4 = null;
-			object value5 = null;
-			object value6 = null;
-			object value7 = null;
-			object value8 = null;
-			object value9 = null;
-			object value10 = null;
-			object value11 = null;
-			object value12 = null;
-			object value13 = null;
-			object value14 = null;
-			object value15 = null;
-			object value16 = null;
-			object value17 = null;
-			if (mobileQuota != null)
-			{
-				mobileQuota.TryGetValue("primary", out value);
-				mobileQuota.TryGetValue("secondary", out value2);
-				mobileQuota.TryGetValue("state", out value3);
-				mobileQuota.TryGetValue("at", out value4);
-				mobileQuota.TryGetValue("planType", out value9);
-				mobileQuota.TryGetValue("resetCardCount", out value10);
-				mobileQuota.TryGetValue("accountKey", out value11);
-				mobileQuota.TryGetValue("ok", out value15);
-				mobileQuota.TryGetValue("cached", out value16);
-				mobileQuota.TryGetValue("weeklyOnly", out value17);
-			}
+			var data = MobileCard("codex", mobileQuota);
+			data["claude"] = MobileCard("claude", claudeQuota);
+			data["antigravity"] = MobileCard("antigravity", antigravityQuota);
+			data["grok"] = MobileCard("grok", grokQuota);
+			data["agentOrder"] = mobileAgentOrder;
+			data["networkState"] = mobileNetworkState;
 			if (mobileNetwork != null)
 			{
-				mobileNetwork.TryGetValue("dns", out value5);
-				mobileNetwork.TryGetValue("udp", out value6);
-				mobileNetwork.TryGetValue("ip", out value7);
-				mobileNetwork.TryGetValue("country", out value12);
-				mobileNetwork.TryGetValue("geo", out value13);
-				mobileNetwork.TryGetValue("regionCode", out value14);
+				object value;
+				foreach (string field in new[] { "dns", "udp", "ip", "country", "geo", "regionCode" })
+					if (mobileNetwork.TryGetValue(field, out value)) data[field] = value;
 			}
-			bool flag = value11 != null && object.Equals(value11, mobileSnapshotKey);
-			object snapshot = (flag ? mobileSnapshot : null);
-			if (flag)
-			{
-				value8 = mobileDisplayName;
-			}
-			else if (value11 != null)
-			{
-				mobileQuota.TryGetValue("accountName", out value8);
-			}
-			var anon = new
-			{
-				primary = value,
-				secondary = value2,
-				state = value3,
-				at = value4,
-				ok = value15,
-				cached = value16,
-				weeklyOnly = value17,
-				displayName = value8,
-				planType = value9,
-				resetCardCount = value10,
-				claude = claudeQuota,
-				antigravity = antigravityQuota,
-				grok = grokQuota,
-				snapshot = snapshot,
-				agentOrder = mobileAgentOrder,
-				dns = value5,
-				udp = value6,
-				ip = value7,
-				country = value12,
-				geo = value13,
-				regionCode = value14,
-				hasExit = (value7 != null && Convert.ToString(value7) != ""),
-				networkState = mobileNetworkState
-			};
+			data["hasExit"] = data.ContainsKey("ip") && !string.IsNullOrEmpty(Convert.ToString(data["ip"]));
 			JavaScriptSerializer javaScriptSerializer = new JavaScriptSerializer();
-			preview.MobileData = Encoding.UTF8.GetBytes(javaScriptSerializer.Serialize(anon));
+			preview.MobileData = Encoding.UTF8.GetBytes(javaScriptSerializer.Serialize(data));
 			preview.TabletData = Encoding.UTF8.GetBytes(javaScriptSerializer.Serialize(new
 			{
-				quota = anon,
+				quota = data,
 				forecasts = tabletForecasts,
 				networkScores = tabletNetworkScores
 			}));
@@ -2095,25 +2019,6 @@ internal sealed class PanelWindow : Form
 
 internal static class CodexQuota
 {
-	private static readonly HashSet<string> PaidPlans = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-	{
-		"go", "plus", "pro", "prolite", "promax", "team", "business", "self_serve_business_prolite",
-		"self_serve_business_usage_based", "enterprise", "enterprise_cbp_automation", "enterprise_cbp_usage_based",
-		"ent26", "hc_consumption", "law", "finserv", "edu", "edu_plus", "edu_pro", "sci", "sci_plus"
-	};
-
-	internal static Dictionary<string, object>[] BackupAccounts(QuotaCache cache, string owner)
-	{
-		return cache.Readings.Where(entry => {
-			object plan;
-			return entry.Key != owner && entry.Value.TryGetValue("planType", out plan) && PaidPlans.Contains(plan as string);
-		})
-		.OrderByDescending(entry => DateTimeOffset.Parse((string)entry.Value["at"], CultureInfo.InvariantCulture))
-		.Take(3)
-		.Select(entry => new Dictionary<string, object>(entry.Value) { { "key", entry.Key } })
-		.ToArray();
-	}
-
 	private static bool IsWeekly(Dictionary<string, object> window)
 	{
 		object value;
@@ -2133,12 +2038,12 @@ internal static class CodexQuota
 		}
 		if (primaryKnown && primary == null && IsWeekly(secondary))
 		{
-			Dictionary<string, object> dictionary = new Dictionary<string, object>();
-			dictionary.Add("usedPercent", 0);
-			primary = dictionary;
+			data["weeklyOnly"] = true;
+			data["primary"] = null;
 		}
-		if (primary != null)
+		else if (primary != null)
 		{
+			data["weeklyOnly"] = false;
 			data["primary"] = primary;
 		}
 		if (secondary != null)

@@ -25,7 +25,13 @@ sealed class DesktopPreferences
     }
 
     internal string Script(LanPreview preview) {
-        var options=new {lan,matches,network,mainlandWarning,version=PortableUpdate.Current,url=preview==null?null:preview.Url};
+        object aliases=null;
+        try {
+            var file=Path.Combine(Path.GetDirectoryName(FileName),"account-aliases.json");
+            if(File.Exists(file))aliases=new JavaScriptSerializer().DeserializeObject(File.ReadAllText(file));
+        } catch(IOException) {} catch(UnauthorizedAccessException) {}
+          catch(ArgumentException) {} catch(InvalidOperationException) {}
+        var options=new {lan,matches,network,mainlandWarning,aliases,version=PortableUpdate.Current,url=preview==null?null:preview.Url};
         return "window.quotaOptions="+new JavaScriptSerializer().Serialize(options)+";\n";
     }
 
@@ -34,7 +40,7 @@ sealed class DesktopPreferences
         var next=serializer.Deserialize<DesktopPreferences>(json);
         if(next==null)return false;
         if(next.lan && !lan && MessageBox.Show(owner,
-            "同一子网中的其他设备无需密码就能查看账号显示名、额度、设备电量和网络检测结果。仅在可信的家庭网络中开启。确定开启吗？",
+            "同一子网中的其他设备无需密码就能查看主副账号显示名、额度、设备电量和网络检测结果。仅在可信的家庭网络中开启。确定开启吗？",
             "开启 iPhone / iPad 看板",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)
             return false;
         next.monitor=monitor;

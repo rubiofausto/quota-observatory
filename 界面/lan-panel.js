@@ -101,6 +101,7 @@
         safe(render, {state:'offline'});
         safe(renderClaude, {state:'offline'});
         safe(renderAntigravity, {state:'offline'});
+        safe(renderGrok, {state:'offline'});
         safe(renderNetwork, {state:'offline'});
         if (tablet) safe(renderResetForecast, {forecasts:{}});
     }
@@ -126,6 +127,7 @@
             safe(render, data);
             safe(renderClaude, data.claude || {});
             safe(renderAntigravity, data.antigravity || {});
+            safe(renderGrok, data.grok || {});
             safe(renderNetwork, {state:data.networkState,result:data});
             if (tablet) {
                 safe(renderNetworkScores, payload.networkScores || {state:data.networkState});

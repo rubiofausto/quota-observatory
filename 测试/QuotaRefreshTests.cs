@@ -24,9 +24,8 @@ static class QuotaRefreshTests
         foreach(bool weeklyInPrimary in new[]{true,false}) {
             var data=new Dictionary<string,object>();
             CodexQuota.SetWindows(data,weeklyInPrimary?weekly:null,weeklyInPrimary?null:weekly);
-            var primary=(Dictionary<string,object>)data["primary"];
-            if(!Object.Equals(primary["usedPercent"],0) || primary.ContainsKey("resetsAt") || !Object.Equals(data["secondary"],weekly))
-                throw new Exception("Weekly-only Codex account must show a full dial and its actual weekly window");
+            if(data["primary"]!=null || !Object.Equals(data["weeklyOnly"],true) || !Object.Equals(data["secondary"],weekly))
+                throw new Exception("Weekly-only Codex must use the actual week without inventing a five-hour reading");
         }
         var regular=new Dictionary<string,object>();
         CodexQuota.SetWindows(regular,shortWindow,weekly);

@@ -299,8 +299,8 @@ sealed class FloatingQuotaWindow : Form
         bool cached=Equals(Field(data,"cached"),true);
         if(Number(Field(primary,"windowDurationMins"))==300)return Available(primary,now,cached,true);
         if(Number(Field(secondary,"windowDurationMins"))==300)return Available(secondary,now,cached,true);
-        if(Equals(Field(data,"weeklyOnly"),true) && Number(Field(secondary,"windowDurationMins"))==10080 &&
-            Available(secondary,now,cached).HasValue)return 100;
+        if(Equals(Field(data,"weeklyOnly"),true) && Number(Field(secondary,"windowDurationMins"))==10080)
+            return Available(secondary,now,cached);
         return null;
     }
 

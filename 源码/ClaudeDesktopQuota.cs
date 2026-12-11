@@ -526,10 +526,12 @@ sealed class ClaudeDesktopQuota
             observed=entries.ToArray();
             if(ReadAccount(config)!=current)return State("syncing");
             if(usage==null)usage=previousUsage;
-            if(usage==null || ambiguous)return State(started.HasValue?"openUsage":"waiting");
+            if(ambiguous)return State("syncing");
+            if(usage==null)return State(started.HasValue?"openUsage":"waiting");
             var grants=!started.HasValue || resets==null?null:Field(resets.Data,"cedar_ember") as JsonObject;
             var snapshot=Snapshot(usage.Data,grants,usage.At,resets==null?DateTimeOffset.MinValue:resets.At,DateTimeOffset.UtcNow);
             if(Equals(snapshot["state"],"error"))return snapshot;
+            snapshot["organization"]=usage.Organization;
             if(!started.HasValue) {snapshot["state"]="waiting";return snapshot;}
             recoverPlan=false;
             Response planResponse;

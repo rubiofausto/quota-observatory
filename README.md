@@ -2,7 +2,7 @@
 
 在一个窗口里查看 Codex、Claude、Antigravity 和 Grok Bot 的剩余额度。首页显示最近使用的两个应用，滚轮可以翻页。也可以切换为桌面悬浮球，或查看支持的键鼠电量。
 
-**[下载 v0.4.0 测试版 · Windows x64 ZIP](https://github.com/rubiofausto/quota-observatory-windows/releases/download/v0.4.0/quota-observatory-win-x64.zip)**　·　[全部版本](https://github.com/rubiofausto/quota-observatory-windows/releases)　·　[反馈问题](https://github.com/rubiofausto/quota-observatory-windows/issues)
+**[下载 v0.5.0 测试版 · Windows x64 ZIP](https://github.com/rubiofausto/quota-observatory-windows/releases/download/v0.5.0/quota-observatory-win-x64.zip)**　·　[全部版本](https://github.com/rubiofausto/quota-observatory-windows/releases)　·　[反馈问题](https://github.com/rubiofausto/quota-observatory-windows/issues)
 
 目前仍在优化。第三方客户端更新、缓存延迟或网络不可用都可能影响读数。预计重置时间仅供参考，请以对应客户端为准。反馈前请遮挡账号、IP 和设备信息，不要上传登录文件或完整日志。
 
@@ -19,7 +19,14 @@
 | Codex | 本机已登录，并能找到命令行程序 `codex.exe`。可用 `codex --version` 检查。 |
 | Claude | 登录 Claude 桌面端，使用本地用量历史和缓存。首次同步可在客户端打开「设置 → 用量」。工作区不明确时可能暂不显示。 |
 | Antigravity | 客户端正在运行并已登录。观测台连接本机客户端的服务。 |
-| Grok Bot | 登录桌面客户端，读取本地登录状态和周用量缓存。手机端暂不支持完整显示。 |
+| Grok Bot | 登录桌面客户端，读取本地登录状态和周用量缓存。目前只显示周额度，无法确认身份时会隐藏读数。 |
+
+## 多账号与重置时间
+
+- Codex、Claude、Antigravity 和 Grok Bot 各自保存本机已确认账号的额度记录。切换账号时，观测台会校对账号身份。没有可靠身份时不显示旧额度。读数暂时不可用但账号已确认时，可回看该账号的上次记录。
+- 每款应用最多显示三个最近使用的付费副账号，每 10 秒切换一次。副账号栏显示上次读取时间和当时的额度，不会在后台登录其他账号。未识别套餐、免费和试用账号不进入轮播。当前账号不受套餐筛选限制。
+- 名称不可用时显示本机编号。同一账号的不同工作区不当作不同账号展示。Grok Bot 在身份记录冲突、用量早于登录记录或团队不匹配时可能需要等待新数据。
+- 仅有周额度的账号用主环和悬浮球显示周余量。Claude 根据桌面端的本地用量记录估算部分重置时间，界面会标明「预计」。已知的 5 小时重置时间到点后先显示预计满额，收到新读数后再校正。
 
 ## 调色盘菜单
 
@@ -33,7 +40,7 @@
 
 ## 连接 iPhone 和 iPad
 
-**只在可信网络开启。** 看板使用未加密的 HTTP，同一子网内能连接电脑 18080 端口的设备无需密码即可查看账号显示名、额度、设备信息和已开启的网络检测结果。请勿将端口暴露到公网。
+**只在可信网络开启。** 看板使用未加密的 HTTP，同一子网内能连接电脑 18080 端口的设备无需密码即可查看主账号和当前轮播副账号的显示名、额度、设备信息和已开启的网络检测结果。请勿将端口暴露到公网。
 
 1. 电脑和手机或平板连接同一家庭网络。开启看板并重启后，再次点击电脑端的调色盘。
 2. 在 Safari 中输入菜单实际显示的完整地址，包括开头的 `http://` 和末尾的 `:18080`。电脑端需要保持运行。
@@ -43,7 +50,7 @@
 
 - 点击「检查更新」才会向 GitHub 查询公开版本，包含测试版。确认后下载、核对 SHA-256 校验值，备份变动文件并重启。旧文件在程序旁的 `备份-日期时间-编号` 目录中。写入失败时程序会尝试恢复原文件。
 - 需要手动更新时，先退出程序，再用新版完整 ZIP 解压覆盖。还原旧版本可重新解压对应的完整 ZIP。
-- 功能开关、历史缓存和窗口位置等保存在当前 Windows 用户的 `%LOCALAPPDATA%\QuotaPanel`，更新不会将这些文件替换。分享时请只分享发布页提供的 ZIP。
+- 功能开关、本机别名、历史缓存和窗口位置等保存在当前 Windows 用户的 `%LOCALAPPDATA%\QuotaPanel`，更新不会将这些文件替换。分享时请只分享发布页提供的 ZIP。
 
 ## 从源码构建
 

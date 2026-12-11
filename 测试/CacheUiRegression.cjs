@@ -39,14 +39,12 @@ const context = vm.createContext({
   localStorage: { getItem: () => null, setItem: noop },
   gauges: [0,1,2,3].map(() => ({ quotaGauge: { color: '#0', value: null } })),
   draw(gauge, color, value) { gauge.quotaGauge = { color, value }; },
-  showResetCards: noop, cardCountdown: noop, updateClaude: noop,
+  showResetCards: noop, cardCountdown: noop, updateClaude: noop, showAccounts: noop, updateAccountSnapshot: noop,
   Math, String, Number, Object, Array, JSON, isFinite, parseInt, parseFloat
 });
 const run = source => vm.runInContext(source, context);
-run(sliceFn('finiteNumber', ['remaining']));
-run(sliceFn('remaining', ['period']));
-run('function localTime(date){return ("0"+date.getHours()).slice(-2)+":"+("0"+date.getMinutes()).slice(-2);}');
-run(sliceFn('resetTime', ['longCountdown']));
+run(fs.readFileSync(path.join(ui,'quota-display.js'),'utf8'));
+run(sliceFn('renderQuotaDial', ['renderQuotaCard']));
 run(sliceFn('cardPart', ['cardCountdown']));
 run(sliceFn('renderQuotaCard', ['render']));
 run(sliceFn('renderClaude', ['updateClaude']));

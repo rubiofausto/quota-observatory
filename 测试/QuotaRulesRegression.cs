@@ -99,7 +99,7 @@ static class QuotaRulesRegression
         Check(!read(cache("legacy-file.json"),State("error"),"A").ContainsKey("primary"),"A file stamp acquired account ownership");
 
         var codex=app.GetType("CodexQuota",true);
-        var backups=codex.GetMethod("BackupAccounts",BindingFlags.Static|BindingFlags.NonPublic);
+        var backups=cacheType.GetMethod("Backups",member);
         var updatePlan=cacheType.GetMethod("UpdateKnownPlan",member);
         var subscriptions=cache("subscriptions.json");
         string[] plans={"plus","free","pro","Go","unknown",null};
@@ -109,12 +109,47 @@ static class QuotaRulesRegression
             read(subscriptions,quota,i.ToString());
         }
         subscriptions=cache("subscriptions.json");
-        Func<string,Map[]> list=owner=>(Map[])backups.Invoke(null,new object[]{subscriptions,owner});
+        Func<string,Map[]> list=owner=>(Map[])backups.Invoke(subscriptions,new object[]{"codex",owner});
         Check(String.Join(",",Array.ConvertAll(list("1"),entry=>(string)entry["key"]))=="3,2,0", "Free main did not retain all three paid backups");
         Check(String.Join(",",Array.ConvertAll(list("0"),entry=>(string)entry["key"]))=="3,2", "Backups included the current or an unconfirmed account");
         updatePlan.Invoke(subscriptions,new object[]{"3","free"});
         subscriptions=cache("subscriptions.json");
         Check(list("0").Length==1 && Cached(read(subscriptions,State("error"),"3")), "Downgrade must hide the backup and preserve its quota cache");
+
+        var card=cacheType.GetMethod("Card",member);
+        foreach(var agent in new[]{"codex","claude","antigravity","grok"}) {
+            var store=cache("multi-"+agent+".json");
+            Func<Map,string,Map> show=(data,owner)=>(Map)card.Invoke(store,new object[]{agent,data,owner});
+            string paid=agent=="claude"?"Max":agent=="grok"?"Premium":agent=="antigravity"?"ULTRA":"plus";
+            for(int i=0;i<7;i++) {
+                var row=Quota(null,10+i,Now.AddMinutes(i));
+                row["planType"]=i==6?"unknown":i==5?"free":paid;
+                if(agent=="grok")row["verifiedOwner"]=true;
+                if(agent=="claude")row["organization"]="workspace-"+i;
+                show(row,"key"+i);
+            }
+            var main=show(State("error"),"key5");
+            var rows=(Map[])main["backupAccounts"];
+            Check(Cached(main) && Used(main)==15 && Equals(main["accountName"],"账号 6"),agent+" main owner/label");
+            Check(String.Join(",",Array.ConvertAll(rows,r=>(string)r["key"]))=="key4,key3,key2",agent+" filter or sort");
+            Check(!rows[0].ContainsKey("organization") && !rows[0].ContainsKey("verifiedOwner"),"Private fields in backup");
+            foreach(string state in new[]{"signedOut","syncing","error"}) {
+                var blank=show(State(state),state=="error"?null:"key0");
+                Check(!blank.ContainsKey("accountKey") && !blank.ContainsKey("primary") && !blank.ContainsKey("backupAccounts"),agent+" stale card");
+            }
+            Check(!show(Quota("unbound",66,Now),null).ContainsKey("primary"),agent+" unconfirmed owner");
+            if(agent=="claude") {
+                var different=State("error");
+                different["organization"]="other";
+                Check(!show(different,"key0").ContainsKey("primary"),"Cross-workspace cache");
+            }
+            store=cache("multi-"+agent+".json");
+            Check(Used(show(State("error"),"key1"))==11,agent+" switch back");
+        }
+        var belongs=app.GetType("GrokDesktopQuota",true).GetMethod("BelongsToAccount",BindingFlags.Static|BindingFlags.NonPublic);
+        Func<int,string,string,bool> same=(delta,a,b)=>(bool)belongs.Invoke(null,new object[]{Now.AddSeconds(delta),Now,a,b});
+        Check(same(1,null,null) && !same(-1,null,null) && !same(1,"one","two"),"Grok stale or wrong team");
+        Console.WriteLine("PASS: four agent backup lists, ownership, organization and stale Grok records.");
 
         var authKey=codex.GetMethod("ReadAuthAccountKey",BindingFlags.Static|BindingFlags.NonPublic);
         var auth=Path.Combine(work,"sample-auth.json");
@@ -135,6 +170,8 @@ static class QuotaRulesRegression
         Check(remaining(cached,Now)==100,"Floating dial did not reach 100 at five-hour reset");
         cached["primary"]=Window(89,60,Now.ToUnixTimeSeconds());
         Check(remaining(cached,Now)==null,"A non-five-hour window was treated as five-hour quota");
+        var onlyWeek=new Map{{"weeklyOnly",true},{"secondary",Window(36,10080,Now.AddDays(1).ToUnixTimeSeconds())}};
+        Check(remaining(onlyWeek,Now)==64,"Weekly-only floating dial shows a placeholder");
         Console.WriteLine("PASS: account changes, cache fallback, legacy migration, and floating dial expiry.");
     }
 }

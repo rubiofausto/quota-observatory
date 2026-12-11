@@ -27,7 +27,7 @@
 </div>
 <span id="date"></span><time id="clock"></time><button id="showOrb" type="button" hidden>切换为悬浮球</button><button id="close" title="关闭看板" aria-label="关闭看板">×</button></div></header>
 <section class="cards" aria-label="账号额度">
-<article class="card codex"><div class="card-head"><h3><span class="terminal" aria-hidden="true">›_</span>Codex <small id="accountAlias"></small></h3><span class="reset-ticket" id="resetCards" role="img"></span><span class="chip" id="status">连接中</span></div>
+<article class="card codex"><div class="card-head"><h3><span class="terminal" aria-hidden="true">›_</span>Codex <small class="account-alias" id="accountAlias"></small></h3><span class="reset-ticket" id="resetCards" role="img"></span><span class="chip" id="status">连接中</span></div>
 <div class="metrics"><div class="dial" id="shortDial" role="group" title="当前周期剩余"><canvas></canvas><div class="face"><div class="amount"><strong id="left">—</strong><small id="unit"></small></div></div></div>
 <div class="side battery-metric">
     <div class="battery" id="longMetric" role="group" title="长周期剩余">
@@ -37,7 +37,7 @@
     <b id="later" title="长周期重置时间">—</b>
 </div></div>
 <div class="reset-probability" id="codexResetProbability" role="img" aria-label="未来 24 小时提前重置概率暂无数据" title="未来 24 小时提前重置概率 · UsageReset" hidden><canvas class="meteor-canvas" aria-hidden="true"></canvas><b>—</b></div>
-<aside id="otherAccount" aria-label="副账号上次快照" hidden>
+<aside class="other-account" id="otherAccount" aria-label="副账号上次快照" hidden>
  <div class="snapshot-window" id="snapshotWindow">
   <div class="snapshot-page" id="snapshotPage">
     <b class="snapshot-name" id="snapshotName"></b>

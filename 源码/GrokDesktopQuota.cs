@@ -25,7 +25,9 @@ static class GrokDesktopQuota
         return new JsonObject{{"type","grok"},{"state",state}};
     }
 
-    static string AccountId() {
+    static string AccountId(out DateTimeOffset changed) {
+        changed=DateTimeOffset.MinValue;
+        string id=null;
         var folder=PersistenceFolder();
         if(!Directory.Exists(folder))return null;
         foreach(var path in Directory.GetFiles(folder,"*.blob")) {
@@ -33,15 +35,22 @@ static class GrokDesktopQuota
                 var root=Json.DeserializeObject(File.ReadAllText(path)) as JsonObject;
                 var value=Field(root,"value");
                 var text=value as string;
-                if(text!=null && text.StartsWith("grok|",StringComparison.Ordinal))return text;
+                if(text==null || !text.StartsWith("grok|",StringComparison.Ordinal) || text.Length<=5)continue;
+                if(id!=null && id!=text)return null;
+                id=text;
+                var stamp=new DateTimeOffset(File.GetLastWriteTimeUtc(path));
+                if(stamp>changed)changed=stamp;
             } catch(IOException) {} catch(UnauthorizedAccessException) {}
               catch(ArgumentException) {} catch(InvalidOperationException) {}
         }
-        return null;
+        return id;
     }
 
-    static JsonObject ReadUsageCache(out string accountKey) {
-        accountKey=null;
+    internal static bool BelongsToAccount(DateTimeOffset at,DateTimeOffset changed,object selectedTeam,object readingTeam) {
+        return at>=changed && Equals(selectedTeam,readingTeam);
+    }
+
+    static JsonObject ReadUsageCache(DateTimeOffset changed) {
         var folder=PersistenceFolder();
         if(!Directory.Exists(folder))return null;
         JsonObject best=null;
@@ -61,6 +70,8 @@ static class GrokDesktopQuota
                     CultureInfo.InvariantCulture,out readAtMs) && readAtMs>0)
                     at=DateTimeOffset.FromUnixTimeMilliseconds(readAtMs);
                 else at=File.GetLastWriteTimeUtc(path);
+                if(!BelongsToAccount(at,changed,Field(value,"selectedTeamId"),Field(usage,"readForTeamId")))continue;
+                if(best!=null && at==bestAt)return null;
                 if(best!=null && at<bestAt)continue;
                 best=usage;
                 bestAt=at;
@@ -71,17 +82,13 @@ static class GrokDesktopQuota
               catch(ArgumentException) {} catch(InvalidOperationException) {}
               catch(FormatException) {} catch(OverflowException) {}
         }
-        if(best==null)return null;
-        var account=AccountId();
-        if(!String.IsNullOrEmpty(account))
-            accountKey=CodexQuota.AccountKey(account.Trim().ToLowerInvariant());
         return best;
     }
 
     static bool SignedIn() {
         try {
             var path=Path.Combine(AppDataFolder(),"desktop-status.json");
-            if(!File.Exists(path))return Directory.Exists(PersistenceFolder());
+            if(!File.Exists(path))return false;
             var status=Json.DeserializeObject(File.ReadAllText(path)) as JsonObject;
             object signed;
             if(status!=null && status.TryGetValue("signedIn",out signed)) {
@@ -89,9 +96,9 @@ static class GrokDesktopQuota
                 bool parsed;
                 if(Boolean.TryParse(Convert.ToString(signed),out parsed))return parsed;
             }
-            return true;
-        } catch(IOException) {return true;} catch(UnauthorizedAccessException) {return true;}
-          catch(ArgumentException) {return true;} catch(InvalidOperationException) {return true;}
+            return false;
+        } catch(IOException) {return false;} catch(UnauthorizedAccessException) {return false;}
+          catch(ArgumentException) {return false;} catch(InvalidOperationException) {return false;}
     }
 
     static JsonObject WeeklyWindow(JsonObject usage) {
@@ -109,6 +116,7 @@ static class GrokDesktopQuota
     }
 
     static string PlanType(JsonObject usage) {
+        if(Equals(Field(usage,"isSandTrial"),true))return "Trial";
         var name=Field(usage,"unifiedPlanName") as string;
         if(String.IsNullOrWhiteSpace(name))name=Field(usage,"grokPlanLabel") as string;
         if(String.IsNullOrWhiteSpace(name))return null;
@@ -121,11 +129,17 @@ static class GrokDesktopQuota
         try {
             if(!Directory.Exists(AppDataFolder()))return missing;
             if(!SignedIn())return State("signedOut");
-            string scope;
-            var usage=ReadUsageCache(out scope);
+            DateTimeOffset changed,after;
+            var account=AccountId(out changed);
+            if(account==null)return missing;
+            var usage=ReadUsageCache(changed);
+            if(!SignedIn() || account!=AccountId(out after) || changed!=after)return State("syncing");
+            var scope=CodexQuota.AccountKey(account.Trim().ToLowerInvariant());
+            missing["cacheScope"]=scope;
+            missing["verifiedOwner"]=true;
             if(usage==null)return missing;
             var weekly=WeeklyWindow(usage);
-            if(weekly==null)return State("error");
+            if(weekly==null){missing["state"]="error";return missing;}
             var at=Field(usage,"__readAt") as string ?? DateTime.UtcNow.ToString("o");
             usage.Remove("__readAt");
             usage.Remove("__expiresAtMs");
@@ -135,7 +149,8 @@ static class GrokDesktopQuota
             };
             var plan=PlanType(usage);
             if(plan!=null)data["planType"]=plan;
-            if(!String.IsNullOrEmpty(scope))data["cacheScope"]=scope;
+            data["cacheScope"]=scope;
+            data["verifiedOwner"]=true;
             return data;
         } catch(IOException) {return State("error");}
           catch(UnauthorizedAccessException) {return State("error");}

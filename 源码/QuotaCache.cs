@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Web.Script.Serialization;
 
 sealed class QuotaCache
@@ -46,8 +47,6 @@ sealed class QuotaCache
         return percent>=0 && percent<=100;
     }
 
-    internal IEnumerable<KeyValuePair<string,Dictionary<string,object>>> Readings { get { return accounts; } }
-
     internal Dictionary<string,object> LastReading(string scope) {
         Dictionary<string,object> saved;
         return !String.IsNullOrEmpty(scope) && accounts.TryGetValue(scope,out saved)?saved:null;
@@ -82,13 +81,18 @@ sealed class QuotaCache
             accounts.TryGetValue(scope,out saved);
             var organization=Field(data,"organization") as string;
             var savedOrganization=Field(saved,"organization") as string;
-            bool supplements=saved!=null && organization!=null && Observed(data)==Observed(saved) &&
-                (savedOrganization==null || (organization==savedOrganization &&
-                    (Estimate(data,"primary")!=Estimate(saved,"primary") || Estimate(data,"secondary")!=Estimate(saved,"secondary"))));
+            bool verified=Equals(Field(data,"verifiedOwner"),true);
+            if(saved!=null && ((organization!=null && organization!=savedOrganization) ||
+                (verified && !Equals(Field(saved,"verifiedOwner"),true))))saved=null;
+            bool supplements=saved!=null && Observed(data)==Observed(saved) &&
+                ((organization!=null && (Estimate(data,"primary")!=Estimate(saved,"primary") ||
+                    Estimate(data,"secondary")!=Estimate(saved,"secondary"))) ||
+                    (Field(data,"planType")!=null && !Equals(Field(data,"planType"),Field(saved,"planType"))));
             if(hasReading && (saved==null || Observed(data)>Observed(saved) || supplements)) {
                 saved=new Dictionary<string,object>();
                 foreach(var key in ReadingFields)saved[key]=Field(data,key);
                 if(data.ContainsKey("organization"))saved["organization"]=data["organization"];
+                if(data.ContainsKey("verifiedOwner"))saved["verifiedOwner"]=data["verifiedOwner"];
                 accounts[scope]=saved;
                 Save();
             }
@@ -111,16 +115,61 @@ sealed class QuotaCache
         }
         return display;
     }
-    internal string LatestScope() {
-        string best=null;
-        var bestAt=DateTimeOffset.MinValue;
-        foreach(var pair in accounts) {
-            var at=Observed(pair.Value);
-            if(at>bestAt) { bestAt=at; best=pair.Key; }
+
+    static readonly HashSet<string> CodexPlans = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "go", "plus", "pro", "prolite", "promax", "team", "business", "self_serve_business_prolite",
+        "self_serve_business_usage_based", "enterprise", "enterprise_cbp_automation", "enterprise_cbp_usage_based",
+        "ent26", "hc_consumption", "law", "finserv", "edu", "edu_plus", "edu_pro", "sci", "sci_plus"
+    };
+
+    static bool Paid(string agent,string plan) {
+        if(String.IsNullOrWhiteSpace(plan))return false;
+        plan=plan.Trim().ToLowerInvariant();
+        switch(agent) {
+            case "codex": return CodexPlans.Contains(plan);
+            case "claude": return plan=="pro" || plan=="max" || plan=="ultra" || plan=="team" || plan=="enterprise";
+            case "antigravity": return plan=="plus" || plan=="pro" || plan=="ultra";
+            case "grok": return plan=="premium" || plan=="premium+" || plan=="supergrok" || plan=="supergrok heavy";
+            default: return false;
         }
-        return best;
     }
 
+    string DisplayName(string key,Dictionary<string,object> data) {
+        var name=Field(data,"accountName") as string;
+        if(!String.IsNullOrWhiteSpace(name) && !name.Contains("@"))return name;
+        int index=accounts.Keys.ToList().IndexOf(key);
+        return index<0?null:"账号 "+(index+1);
+    }
+
+    internal Dictionary<string,object>[] Backups(string agent,string owner) {
+        if(String.IsNullOrEmpty(owner))return new Dictionary<string,object>[0];
+        return accounts.Where(pair=>pair.Key!=owner && Paid(agent,Field(pair.Value,"planType") as string)
+                && (agent!="grok" || Equals(Field(pair.Value,"verifiedOwner"),true)))
+            .OrderByDescending(pair=>Observed(pair.Value)).Take(3)
+            .Select(pair=>new Dictionary<string,object> {
+                {"key",pair.Key},{"accountName",DisplayName(pair.Key,pair.Value)},{"at",Field(pair.Value,"at")},
+                {"primary",Field(pair.Value,"primary")},{"secondary",Field(pair.Value,"secondary")},
+                {"weeklyOnly",Field(pair.Value,"weeklyOnly")}
+            }).ToArray();
+    }
+
+    internal Dictionary<string,object> Card(string agent,Dictionary<string,object> data,string scope) {
+        var state=Field(data,"state") as string;
+        if(String.IsNullOrEmpty(scope) || state=="syncing" || state=="signedOut") {
+            if(state!="syncing" && state!="signedOut" && state!="error")state="waiting";
+            return new Dictionary<string,object>{{"type",agent},{"state",state}};
+        }
+        var entry=new Dictionary<string,object>(Resolve(data,scope));
+        entry.Remove("organization");
+        entry.Remove("cacheScope");
+        entry.Remove("verifiedOwner");
+        entry["type"]=agent;
+        entry["accountKey"]=scope;
+        entry["accountName"]=DisplayName(scope,entry);
+        entry["backupAccounts"]=Backups(agent,scope);
+        return entry;
+    }
 
     void Save() {
         try {

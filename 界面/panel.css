@@ -37,7 +37,7 @@ header,.mast,.tools,.section,.card-head,.card-head h3,.check-top,.card-foot,.eye
 .antigravity::before { background: #fbbc05; }
 .grok::before { background: #e4edf2; }
 
-.codex .card-head { position: relative; gap: 8px; }
+.card-head { position: relative; gap: 8px; }
 .reset-ticket {
     position: absolute; top: 100%; left: 0;
     display: flex; align-items: center; gap: 5px; height: 26px;
@@ -46,9 +46,9 @@ header,.mast,.tools,.section,.card-head,.card-head h3,.check-top,.card-foot,.eye
     width: 13px; height: 19px; border-radius: 2px;
     background: #7eeaff; border: 1px solid #c9f7ff; transform: rotate(15deg);
 }
-.codex .card-head h3 { min-width: 0; }
-.codex .card-head .terminal, .codex .card-head .chip { flex: none; }
-#accountAlias {
+.card-head h3 { min-width: 0; }
+.card-head .terminal, .card-head .chip { flex: none; }
+.account-alias {
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     color: #7eeaff; font: 600 16px "Segoe UI",sans-serif; font-weight: 700;
 }
@@ -122,8 +122,6 @@ header,.mast,.tools,.section,.card-head,.card-head h3,.check-top,.card-foot,.eye
     display: flex; align-items: center; height: 32px; pointer-events: auto;
     font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
 }
-main:has(#otherAccount:not([hidden])) .reset-probability:not([hidden]),
-.lan-panel.has-snapshot .reset-probability:not([hidden]) { bottom: 121px; }
 .reset-probability .meteor-canvas {
     flex: 1 1 0; min-width: 0; width: 100%; height: 32px; display: block;
 }
@@ -134,9 +132,7 @@ main:has(#otherAccount:not([hidden])) .reset-probability:not([hidden]),
 }
 .claude .reset-probability b { background: #070403; color: #ffbc94; }
 .reset-probability[data-stale="true"] { opacity: .65; }
-main:has(#otherAccount:not([hidden])) .card:not(.codex) .metrics { margin-bottom: 65px; }
-main:has(#otherAccount:not([hidden])) .antigravity::after { content:""; position:absolute; left:21px; right:21px; bottom:72px; height:65px; border-top:1px solid #394343; }
-#otherAccount:not([hidden]) {
+.other-account:not([hidden]) {
     --snapshot-surface: #0b1518; --snapshot-edge: #27383c;
     min-height: 65px; border-top: 1px solid #394343; padding: 7px 0;
     color: #aac8c9; font-variant-numeric: tabular-nums;
@@ -174,7 +170,7 @@ main:has(#otherAccount:not([hidden])) .antigravity::after { content:""; position
     color: #deebe8;
 }
 .snapshot-metric, .snapshot-countdown { flex: none; display: flex; align-items: center; gap: 6px; }
-#otherAccount svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.other-account svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .snapshot-countdown { width: 101px; padding-left: 9px; border-left: 1px solid #27383c; color: #deebe8; white-space: nowrap; font-size: 16px; }
 .snapshot-countdown .check-icon, .snapshot-countdown.done .clock-icon { display: none; }
 .snapshot-countdown.done { color: #91e9b6; }
@@ -276,7 +272,7 @@ html[data-theme="light"], [data-theme="light"] body, [data-theme="light"] main {
 [data-theme="light"] .terminal { color: #096f8a; border-color: #096f8a; }
 [data-theme="light"] .card .amount,
 [data-theme="light"] .card .weekly,
-[data-theme="light"] #accountAlias,
+[data-theme="light"] .account-alias,
 [data-theme="light"] #soon { color: #096f8a; }
 [data-theme="light"] .card .chip { color: #096f8a; background: #e4f1f6; border-color: #89aebe; }
 [data-theme="light"] .card .battery { background: #e4f1f6; border-color: #89aebe; box-shadow: none; }
@@ -321,8 +317,6 @@ html[data-theme="light"], [data-theme="light"] body, [data-theme="light"] main {
 [data-theme="light"] .battery-cell::after {
     background: repeating-linear-gradient(to top, transparent 0, transparent calc(20% - 1px), rgba(32,60,74,.20) calc(20% - 1px), rgba(32,60,74,.20) 20%);
 }
-[data-theme="light"] main:has(#otherAccount:not([hidden])) .antigravity::after,
-[data-theme="light"] .lan-panel.has-snapshot .antigravity::after { border-top-color: #bbc8cf; }
 [data-theme="light"] .reset-probability b { background: #f4fbfd; color: #096f8a; }
 [data-theme="light"] .claude .reset-probability b { background: #fff8f3; color: #9f4a2a; }
 [data-theme="light"] #weekly, [data-theme="light"] #claudeWeekly, [data-theme="light"] .future-weekly {
@@ -333,7 +327,7 @@ html[data-theme="light"], [data-theme="light"] body, [data-theme="light"] main {
 [data-theme="light"] #antigravityShortLabel, [data-theme="light"] #grokShortLabel,
 [data-theme="light"] #later, [data-theme="light"] #claudeLater,
 [data-theme="light"] .future-later, [data-theme="light"] .place { color: #4e626c; }
-[data-theme="light"] #otherAccount:not([hidden]) {
+[data-theme="light"] .other-account:not([hidden]) {
     color: #4e626c; border-top-color: #bbc8cf;
 }
 [data-theme="light"] .snapshot-window {
@@ -445,7 +439,7 @@ html[data-theme="brutal"], [data-theme="brutal"] body, [data-theme="brutal"] mai
     border-radius: 4px; border: 2px solid #111111; background: #ffe14d; color: #111111;
 }
 [data-theme="brutal"] .asterisk { color: #ff4757; font-weight: 900; }
-[data-theme="brutal"] #accountAlias {
+[data-theme="brutal"] .account-alias {
     color: #111111; background: #ffe14d; border: 1.5px solid #111111;
     padding: 1px 6px; border-radius: 4px;
 }
@@ -480,7 +474,7 @@ html[data-theme="brutal"], [data-theme="brutal"] body, [data-theme="brutal"] mai
 }
 [data-theme="brutal"] .reset-probability b { background: #fff9db; color: #111111; font-weight: 800; }
 [data-theme="brutal"] .claude .reset-probability b { background: #ffeceb; }
-[data-theme="brutal"] #otherAccount:not([hidden]) {
+[data-theme="brutal"] .other-account:not([hidden]) {
     border-top: 2px solid #111111; color: #111111;
 }
 [data-theme="brutal"] .snapshot-window {
@@ -498,8 +492,6 @@ html[data-theme="brutal"], [data-theme="brutal"] body, [data-theme="brutal"] mai
 [data-theme="brutal"] .snapshot-meter b { border-radius: 2px; background: #f3f1e7; color: #111111; }
 [data-theme="brutal"] .snapshot-meter b::after { background: #ffe14d; color: #111111; }
 [data-theme="brutal"] .card-foot { border-top: 2px solid #111111; }
-[data-theme="brutal"] main:has(#otherAccount:not([hidden])) .antigravity::after,
-[data-theme="brutal"] .lan-panel.has-snapshot .antigravity::after { border-top: 2px solid #111111; }
 [data-theme="brutal"] #shortLabel, [data-theme="brutal"] #claudeShortLabel,
 [data-theme="brutal"] #antigravityShortLabel, [data-theme="brutal"] #grokShortLabel {
     color: #222222; font-weight: 800;
@@ -539,3 +531,16 @@ html[data-theme="brutal"], [data-theme="brutal"] body, [data-theme="brutal"] mai
 
 .network-disabled #networkIcon, .network-disabled .check-top, .network-disabled #networkScores,
 .network-disabled .route .origin { display:none; }
+
+.card.has-snapshot .reset-probability:not([hidden]) { bottom:121px; }
+.snapshot-metric[hidden] { display:none; }
+.snapshot-name[data-seen]:not([data-seen=""])::after {
+    content:attr(data-seen); display:block; font:500 11px/14px "Microsoft YaHei UI",sans-serif; opacity:.8; letter-spacing:0;
+}
+.card.weekly-only .battery-metric { display:none; }
+.card.weekly-only .metrics { justify-content:center; }
+.card.weekly-only .face::after { content:"周额度"; font-size:17px; }
+.card-head h3 { white-space:nowrap; }
+.card-head .product-icon { flex:none; }
+.account-alias { letter-spacing:0; }
+.snapshot-countdown { width:auto; min-width:101px; }

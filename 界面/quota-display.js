@@ -47,6 +47,26 @@ var QuotaDisplay = (function () {
         var time=hours?(hours%24)+'小时':Math.ceil(seconds/60)+'分钟';
         return (estimate!==null?'预计 ':cached?'约 ':'')+(days?days+'天':'')+time;
     }
-    return {remaining:remaining,shortRemaining:shortRemaining,shortCountdown:shortCountdown,
+    function recordTime(at,now) {
+        var d=new Date(at);
+        if(!at || isNaN(d.getTime()))return '';
+        function pad(x){return ('0'+x).slice(-2);}
+        return '上次 '+(d.toDateString()===new Date(now).toDateString()?pad(d.getHours())+':'+pad(d.getMinutes()):(d.getMonth()+1)+'/'+d.getDate());
+    }
+    function cloneRow(source,prefix) {
+        var row=source.cloneNode(true);
+        function rename(node){node.id=prefix+node.id.charAt(0).toUpperCase()+node.id.slice(1);}
+        rename(row);
+        Array.prototype.forEach.call(row.querySelectorAll('[id]'),rename);
+        return row;
+    }
+    function backupReset(data,now,compact) {
+        if(data.weeklyOnly)return longCountdown(data.secondary,false,now);
+        var win=data.primary;
+        if(estimatedReset(win,now)!==null)return shortCountdown(win,false,now,true);
+        if(win && win.estimatedResetsAt!==undefined && secondsToReset(win,now)===null)return '未知';
+        return snapshotCountdown(win,now,compact);
+    }
+    return {recordTime:recordTime,cloneRow:cloneRow,backupReset:backupReset,remaining:remaining,shortRemaining:shortRemaining,shortCountdown:shortCountdown,
         snapshotCountdown:snapshotCountdown,longCountdown:longCountdown,estimatedReset:estimatedReset};
 })();

@@ -32,7 +32,12 @@ function cardCountdown(prefix, data, now, gauge) {
     var laterTitle=(cached || longEstimate?'长周期预计重置时间：':'长周期重置时间：')+resetTime(secondary,now,longEstimate);
     var label=cardPart(prefix,'shortLabel');
     var reset=primary && primary.resetsAt;
+    if(data && data.weeklyOnly){
+        shortLabel=longLabel;
+        soonTitle=laterTitle;
+    }
     var caption=shortEstimate || (cached && reset*1000>now)?'预计重置':'重置';
+    if (data && data.weeklyOnly) caption='周额度重置';
     if (label.textContent !== caption) label.textContent=caption;
     if (later.textContent !== longLabel) later.textContent=longLabel;
     if (later.title !== laterTitle) later.title=laterTitle;
@@ -43,7 +48,7 @@ function updateCountdown(now) {
     cardCountdown('',latest,now,latest && gauges[0]);
     if (latestAntigravity) cardCountdown('antigravity',latestAntigravity,now,gauges[2]);
     if (latestGrok) cardCountdown('grok',latestGrok,now,gauges[3]);
-    if (latest) updateAccountSnapshot(now);
+    if(accountViews)updateAccountSnapshot(now);
 }
 function clock(){updateCountdown(Date.now());if(latestClaude)updateClaude();var d=new Date();el('clock').textContent=localTime(d);el('date').textContent=(d.getMonth()+1)+' 月 '+d.getDate()+' 日';}
 function scale(){document.documentElement.style.setProperty('--scale',Math.min(innerWidth/1024,innerHeight/768));}
@@ -133,6 +138,15 @@ var pageIndex=0, wheelLocked=false, pageAnimating=false, queuedPage=null;
 var cardPages=document.querySelectorAll('.cards');
 var defaultAgents=['codex','claude','antigravity','grok'];
 var agentCards=defaultAgents.map(function(agent){return document.querySelector('.card.'+agent);});
+defaultAgents.slice(1).forEach(function(prefix,index){
+    var card=agentCards[index+1];
+    var alias=document.createElement('small');
+    alias.id=prefix+'AccountAlias';
+    alias.className='account-alias';
+    card.querySelector('h3').appendChild(alias);
+    var row=QuotaDisplay.cloneRow(el('otherAccount'),prefix);
+    card.insertBefore(row,card.querySelector('.card-foot'));
+});
 var agentOrder=defaultAgents.slice();
 var homeLeftAgent=agentOrder[0];
 var agentOrderKey='quota.agentOrder';
@@ -204,92 +218,82 @@ if (!lanPanel) window.addEventListener('wheel',function(e){
 },{passive:false});
 function finiteNumber(n){return typeof n === 'number' && isFinite(n);}
 function period(w,fallback){var m=w && w.windowDurationMins;if(!m)return fallback;if(m===10080)return '每周';return m%60===0?(m/60)+' 小时':m+' 分钟'}
-var accountStore = 'quota.accounts.v1';
-var backupKey = '';
-var boxBinding = 'quota.box.key';
-var boxKey = '';
-var legacyAccounts = [];
-var snapshotOwner = '', snapshotStartedAt = 0, otherAccounts = [];
-var phoneAliasMessage = '';
-var shownSnapshotKey = '', turningSnapshotPage = null;
+var accountViews={}, aliases={}, legacyAccounts=[];
 if (!lanPanel) try {
-    boxKey = localStorage.getItem(boxBinding) || '';
-    var saved = JSON.parse(localStorage.getItem(accountStore));
-    if (Array.isArray(saved)) legacyAccounts = saved.filter(function(a){return a && a.key;});
-    var legacyBox = !boxKey && legacyAccounts.find(function(a){return a.key !== backupKey && typeof a.name === 'undefined';});
-    if (legacyBox) {
-        boxKey = legacyBox.key;
-        localStorage.setItem(boxBinding,boxKey);
+    var config=window.quotaOptions && window.quotaOptions.aliases;
+    var saved=JSON.parse(localStorage.getItem('quota.accounts.v1'));
+    if(Array.isArray(saved))legacyAccounts=saved.filter(function(a){return a && a.key;});
+    if(config){
+        aliases=config.names || {};
+        Object.keys(config.legacy || {}).forEach(function(binding){
+            var key=localStorage.getItem(binding);
+            if(key)aliases[key]=config.legacy[binding];
+        });
     }
-} catch (e) {}
+} catch(e) {}
 function accountName(account) {
-    if (account.key === backupKey) return 'backup';
-    if (account.key === boxKey) return 'BOX';
-    var legacy = legacyAccounts.find(function(a){return a.key === account.key;});
-    return account.accountName || (legacy && legacy.name) || 'Codex 账号';
+    var legacy=legacyAccounts.find(function(a){return a.key===account.key;});
+    return aliases[account.key] || account.accountName || (legacy && legacy.name) || '账号';
 }
-function showAccounts(data) {
-    var name = data.displayName || '';
-    if (!lanPanel) {
-        var owner = data.accountKey || '';
-        if (snapshotOwner !== owner) {
-            snapshotOwner = owner;
-            snapshotStartedAt = Date.now();
-            phoneAliasMessage = '';
-            shownSnapshotKey = '';
-            finishSnapshotFlip();
-        }
-        name = owner ? accountName({key:owner,accountName:data.accountName}) : '';
-        otherAccounts = owner ? data.backupAccounts || [] : [];
+function showAccounts(data,prefix) {
+    prefix=prefix || '';
+    var owner=data.accountKey || '', view=accountViews[prefix];
+    if(!view || view.owner!==owner){
+        if(view)finishSnapshotFlip(view);
+        view=accountViews[prefix]={owner:owner,started:Date.now(),shown:'',message:''};
     }
-    var alias = el('accountAlias');
-    alias.textContent = name;
-    alias.title = name;
+    view.others=owner ? data.backupAccounts || [] : [];
+    view.snapshot=lanPanel?data.snapshot:null;
+    var name=lanPanel?data.displayName || '':owner?accountName({key:owner,accountName:data.accountName}):'';
+    var alias=cardPart(prefix,'accountAlias');
+    alias.textContent=name;
+    alias.title=name;
 }
 function updateAccountSnapshot(now) {
-    var snapshot = lanPanel ? latest.snapshot : null;
-    var snapshotKey = snapshot ? snapshot.name : '';
-    if (!lanPanel) {
-        if (otherAccounts.length) {
-            var slot = Math.floor(Math.max(0,now-snapshotStartedAt)/10000) % otherAccounts.length;
-            var other = otherAccounts[slot];
-            snapshotKey = other.key;
-            snapshot = {name:accountName(other),at:other.at,primary:other.primary,secondary:other.secondary};
-        }
-        if (snapshotOwner && webview) {
-            var message = 'phoneAlias:'+snapshotOwner+':'+JSON.stringify({displayName:el('accountAlias').textContent,snapshot:snapshot});
-            if (message !== phoneAliasMessage) {
-                webview.postMessage(message);
-                phoneAliasMessage = message;
+    Object.keys(accountViews).forEach(function(prefix){
+        var view=accountViews[prefix], snapshot=view.snapshot, key=snapshot?snapshot.name:'';
+        if(!lanPanel){
+            if(view.others.length){
+                var slot=Math.floor(Math.max(0,now-view.started)/10000)%view.others.length;
+                var other=view.others[slot];
+                key=other.key;
+                snapshot={name:accountName(other),at:other.at,primary:other.primary,secondary:other.secondary,weeklyOnly:other.weeklyOnly};
+            }
+            if(view.owner && webview){
+                var message='phoneAlias:'+view.owner+':'+JSON.stringify({agent:prefix || 'codex',displayName:cardPart(prefix,'accountAlias').textContent,snapshot:snapshot});
+                if(message!==view.message){
+                    webview.postMessage(message);
+                    view.message=message;
+                }
             }
         }
-    }
-    if (!snapshot) finishSnapshotFlip();
-    else if (shownSnapshotKey && shownSnapshotKey !== snapshotKey) flipSnapshotPage();
-    shownSnapshotKey = snapshotKey;
-    showSnapshot(snapshot, now);
-    if (snapshot) updateSnapshot(snapshot, now);
+        if(!snapshot)finishSnapshotFlip(view);
+        else if(view.shown && view.shown!==key)flipSnapshotPage(prefix,view);
+        view.shown=key;
+        showSnapshot(snapshot,now,prefix);
+        if(snapshot)updateSnapshot(snapshot,now,prefix);
+    });
 }
-function finishSnapshotFlip() {
-    if (!turningSnapshotPage) return;
-    var window = turningSnapshotPage.parentNode;
-    window.removeChild(turningSnapshotPage);
-    window.classList.remove('is-turning');
-    turningSnapshotPage = null;
+function finishSnapshotFlip(view) {
+    if(!view.turning)return;
+    var stage=view.turning.parentNode;
+    stage.removeChild(view.turning);
+    stage.classList.remove('is-turning');
+    view.turning=null;
 }
-function flipSnapshotPage() {
-    finishSnapshotFlip();
-    var stage = el('snapshotWindow'), page = el('snapshotPage');
-    if (document.hidden || !stage.getClientRects().length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    var copy = page.cloneNode(true);
+function flipSnapshotPage(prefix,view) {
+    finishSnapshotFlip(view);
+    var stage=cardPart(prefix,'snapshotWindow'), page=cardPart(prefix,'snapshotPage');
+    if(document.hidden || !stage.getClientRects().length || matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    var copy=page.cloneNode(true);
     copy.removeAttribute('id');
     Array.prototype.forEach.call(copy.querySelectorAll('[id]'),function(node){node.removeAttribute('id');});
     copy.setAttribute('aria-hidden','true');
     copy.classList.add('snapshot-page-copy');
     copy.addEventListener('animationend',function(){
-        if (turningSnapshotPage === copy) finishSnapshotFlip();
+        if(view.turning===copy)finishSnapshotFlip(view);
     });
-    turningSnapshotPage = copy;
+    view.turning=copy;
     stage.classList.add('is-turning');
     stage.appendChild(copy);
 }
@@ -302,24 +306,29 @@ function weeklyResetTooltip(win, now) {
     var countdown = hours ? Math.floor(hours / 24) + '天' + (hours % 24) + '小时' : '不到 1 小时';
     return '还有 ' + countdown + ' 周额度重置';
 }
-function showSnapshot(other, now) {
-    var panel = el('otherAccount');
+function showSnapshot(other, now, prefix) {
+    var panel = cardPart(prefix,'otherAccount');
     panel.hidden = !other;
-    if (lanPanel) document.body.classList.toggle('has-snapshot', !!other);
+    if (panel.parentNode) panel.parentNode.classList.toggle('has-snapshot',!!other);
     if (!other) return;
-    var name = other.name || 'Codex 账号', label = el('snapshotName');
+    var name = other.name || '副账号', label = cardPart(prefix,'snapshotName');
     if (label.textContent !== name) label.textContent = name;
+    var stamp=QuotaDisplay.recordTime(other.at,now);
+    if(label.title!==stamp)label.title=stamp;
+    if(label.setAttribute)label.setAttribute('data-seen',stamp);
     var tip = weeklyResetTooltip(other.secondary, now);
+    if(QuotaDisplay.estimatedReset(other.secondary,now)!==null)tip='周额度'+QuotaDisplay.longCountdown(other.secondary,false,now)+'后重置';
     if (panel.title !== tip) panel.title = tip;
 }
-function updateSnapshot(snapshot, now) {
+function updateSnapshot(snapshot, now, prefix) {
     var reset = snapshot.primary && snapshot.primary.resetsAt;
     var ids = ['snapshotShort', 'snapshotLong'];
     for (var i = 0; i < ids.length; i++) {
         var id = ids[i], win = i === 0 ? snapshot.primary : snapshot.secondary;
         var value = i===0 ? QuotaDisplay.shortRemaining(win,false,now) : QuotaDisplay.remaining(win,false,now);
-        var label = value === null ? '—' : value+'%';
-        var battery = el(id);
+        var label = value === null ? '—' : Math.round(value)+'%';
+        var battery = cardPart(prefix,id);
+        if (battery.parentElement) battery.parentElement.hidden = i===0 && !!snapshot.weeklyOnly;
         var description = period(win, i === 0 ? '短期' : '长期')+'剩余 '+label;
         if (battery.getAttribute('aria-label') !== description) battery.setAttribute('aria-label',description);
         var fill = battery.firstElementChild;
@@ -332,8 +341,8 @@ function updateSnapshot(snapshot, now) {
         }
     }
     var resetReached = finiteNumber(reset) && reset > 0 && reset * 1000 <= now;
-    var label = QuotaDisplay.snapshotCountdown(snapshot.primary,now);
-    var countdown = el('snapshotReset');
+    var label = QuotaDisplay.backupReset(snapshot,now,false);
+    var countdown = cardPart(prefix,'snapshotReset');
     countdown.parentElement.classList.toggle('done', resetReached);
     if (countdown.textContent !== label) countdown.textContent = label;
 }
@@ -357,7 +366,7 @@ function renderQuotaReadings(data,prefix,gauge,color,now) {
     var cached=data.cached;
     var short=QuotaDisplay.shortRemaining(data.primary,cached,now);
     var weekly=QuotaDisplay.remaining(data.secondary,cached,now);
-    if (data.weeklyOnly && weekly !== null) short=100;
+    if (data.weeklyOnly) short=weekly;
     if (prefix && short !== null) short=Math.round(short);
     if (prefix && weekly !== null) weekly=Math.round(weekly);
     if (gauge.quotaGauge.value !== short)renderQuotaDial(prefix,gauge,color,short);
@@ -371,6 +380,8 @@ function renderQuotaReadings(data,prefix,gauge,color,now) {
     else fill.setAttribute('data-quota-band',weekly>=50?'green':weekly>=25?'yellow':'red');
 }
 function renderQuotaCard(data, prefix, gauge, color) {
+    showAccounts(data,prefix);
+    if(gauge.closest)gauge.closest(".card").classList.toggle('weekly-only',!!data.weeklyOnly);
     var now=Date.now(), cached=data.cached;
     renderQuotaReadings(data,prefix,gauge,color,now);
     var plan=data.planType?data.planType.toUpperCase()+' · ':'';
@@ -380,12 +391,12 @@ function renderQuotaCard(data, prefix, gauge, color) {
     status.textContent=cached?(data.state==='waiting'?'未连接 · 缓存':'上次记录'):state;
     status.title=data.at?(cached?state+' · 上次记录':'读取于')+' '+new Date(data.at).toLocaleString('zh-CN'):state;
     cardCountdown(prefix,data,now);
+    updateAccountSnapshot(now);
 }
 function render(data) {
     latest=data;
     showResetCards(data.resetCardCount);
-    showAccounts(data);
-    el('shortDial').title=period(data.primary,'当前周期')+'剩余';
+    el('shortDial').title=period(data.weeklyOnly?data.secondary:data.primary,'当前周期')+'剩余';
     el('longMetric').title=period(data.secondary,'长周期')+'剩余';
     renderQuotaCard(data,'',gauges[0],'#7eeaff');
     updateCountdown(Date.now());
