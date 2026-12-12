@@ -12,9 +12,11 @@ using System.Web.Script.Serialization;
 
 sealed class ScheduledMatch {
     internal string Id, Competition, First, Second, FirstLogo, SecondLogo, Score, MatchClock;
-    internal bool FirstMarked, SecondMarked, Live;
+    internal bool FirstMarked, SecondMarked, Live, Backup, Finished, Reversed;
+    internal string SiteId;
+    internal object BbcGame;
     internal bool IsDota { get { return Id.StartsWith("dota:",StringComparison.Ordinal); } }
-    internal bool DotaGame { get { return Live && IsDota && !Id.StartsWith("dota:ps-",StringComparison.Ordinal); } }
+    internal bool DotaGame { get { return Live && IsDota && !Id.StartsWith("dota:ps-",StringComparison.Ordinal) && !Id.StartsWith("dota:hawk-",StringComparison.Ordinal); } }
     internal DateTimeOffset Starts,ScoreSeen;
     internal object Display() {
         return new {competition=Competition,first=First,second=Second,firstMarked=FirstMarked,secondMarked=SecondMarked,
@@ -57,12 +59,12 @@ sealed partial class MatchSchedule {
     sealed class Feed {
         internal ScheduledMatch[] Matches=new ScheduledMatch[0];
         internal DateTimeOffset Updated;
-        internal bool Failed,Refreshing;
+        internal bool Failed,Refreshing,Partial,UsingBackup;
         internal readonly Dictionary<string,ScheduledMatch> Scores=new Dictionary<string,ScheduledMatch>();
         internal void Accept(ScheduledMatch[] matches,DateTimeOffset now) {
             Matches=matches;
             Updated=now;
-            Failed=false;
+            Failed=Partial;
         }
         internal object Display(DateTimeOffset now) {
             return new {
@@ -95,7 +97,7 @@ sealed partial class MatchSchedule {
         var tasks=new List<Task>();
         if(!fastOnly || football.Scores.Count>0 || football.Matches.Any(match=>match.Live ||
             (match.Starts<=now.AddMinutes(1) && match.Starts>=now.AddMinutes(-15))))
-            tasks.Add(Update(football,()=>ReadFootball(now),publish));
+            tasks.Add(Update(football,()=>ReadFootball(now,!fastOnly),publish));
         if(!fastOnly || dota.Scores.Count>0 || dota.Matches.Any(match=>match.Live && !match.DotaGame) ||
             pendingDotaStarts.Values.Any(starts=>starts>=now-DotaDelayWindow && starts<=now.AddMinutes(35)))
             tasks.Add(Update(dota,()=>ReadDota(now,!fastOnly),publish));
@@ -114,11 +116,14 @@ sealed partial class MatchSchedule {
         feed.Refreshing=true;
         try {
             var previous=feed.Matches;
-            var matches=await fetch();
+            feed.Partial=feed.UsingBackup=false;
+            var incoming=await fetch();
             var now=DateTimeOffset.UtcNow;
+            var all=Reconcile(feed,incoming,now);
+            var matches=all.Where(m=>!m.Finished).ToArray();
             if(feed==dota)AcceptDotaSnapshot(matches,now);
             else feed.Accept(matches,now);
-            await CheckScores(feed,previous,now);
+            await CheckScores(feed,previous,all,now);
         } catch(HttpRequestException) { feed.Failed=true; }
           catch(TaskCanceledException) { feed.Failed=true; }
           catch(InvalidOperationException) { feed.Failed=true; }
@@ -216,13 +221,7 @@ sealed partial class MatchSchedule {
         } catch(IOException) {} catch(UnauthorizedAccessException) {}
     }
 
-    static async Task<ScheduledMatch[]> ReadFootball(DateTimeOffset now) {
-        var sources=await Task.WhenAll(FootballTeams.Keys.Select(id=>Client.GetStringAsync(
-            "https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/"+id+"/schedule?fixture=true")));
-        return WithinWindow(sources.SelectMany(ParseFootball),now,ReminderGrace);
-    }
-
-    async Task<ScheduledMatch[]> ReadDota(DateTimeOffset now,bool includeDated) {
+    async Task<ScheduledMatch[]> ReadOllo(DateTimeOffset now,bool includeDated) {
         // The current page includes live series from both sides of UTC midnight and has a shorter cache.
         const string endpoint="https://ollo.gg/en/matches";
         var current=Client.GetStringAsync(endpoint);
@@ -260,7 +259,7 @@ sealed partial class MatchSchedule {
     }
 
     static ScheduledMatch[] WithinWindow(IEnumerable<ScheduledMatch> matches,DateTimeOffset now,TimeSpan overdueWindow) {
-        return matches.Where(match=>match.Live || (match.Starts>now-overdueWindow && match.Starts<=now.AddDays(7)))
+        return matches.Where(match=>match.Live || match.Finished || (match.Starts>now-overdueWindow && match.Starts<=now.AddDays(7)))
             .GroupBy(match=>match.Id,StringComparer.Ordinal).Select(group=>group.FirstOrDefault(match=>match.Live)??group.First())
             .OrderBy(match=>match.Starts).ToArray();
     }
@@ -303,7 +302,9 @@ sealed partial class MatchSchedule {
     }
 
     internal static IEnumerable<ScheduledMatch> ParseDota(string html) {
-        if(!html.Contains("Dota 2") || !html.Contains("/dota2/"))throw new InvalidOperationException("OLLO match page is unavailable.");
+        if(!html.Contains("Dota 2") || !html.Contains("/dota2/") ||
+            (html.Contains("data-match=") && !DotaCard.IsMatch(html) && !html.Contains("mc finished")))
+            throw new InvalidOperationException("OLLO match page is unavailable.");
         foreach(Match card in DotaCard.Matches(html)) {
             bool live=card.Groups[1].Value=="live";
             var teams=DotaName.Matches(card.Value);
