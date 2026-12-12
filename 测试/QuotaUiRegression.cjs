@@ -42,12 +42,13 @@ function createPage() {
     const elements = new Map();
     const element = id => {
         if (!elements.has(id)) elements.set(id, {
-            textContent: dash, style: {}, setAttribute: noop, removeAttribute: noop, getTotalLength: () => 100
+            textContent: dash, style: {}, setAttribute: noop, removeAttribute: noop, insertBefore: noop, getTotalLength: () => 100
         });
         return elements.get(id);
     };
     const context = vm.createContext({
         Date: Clock, window:{}, el: element, lanPanel: false, navigator: { onLine: true },
+        document: { createElementNS: () => ({setAttribute(name, value) {this[name]=value;}}) },
         localStorage: { getItem: () => null, setItem: noop },
         gauges: ['#1', '#2', '#3', '#4'].map(color => ({ quotaGauge: { color, value: null } })),
         draw(gauge, color, value) { gauge.quotaGauge = { color, value }; },
@@ -102,6 +103,7 @@ phone.run([
 const mobilePayload = data => ({ ...data, claude: { ...data }, antigravity: { ...data } });
 phone.context.show(mobilePayload(reading({ state: 'ready' })));
 assert.equal(phone.text('claudeShort'), 11);
+assert(!desktop.context.el('soon').estimateIcon && !phone.context.el('shortReset').estimateIcon);
 
 now = end;
 desktop.context.updateCountdown(now);
@@ -118,6 +120,9 @@ for (const prefix of ['', 'claude', 'antigravity']) {
     assert.equal(desktop.text(id('weekly','Weekly')), '3%');
     assert.equal(phone.text(id('short','Short')), 100);
     assert.equal(phone.text(id('shortReset','ShortReset')), estimate);
+    assert.equal(desktop.context.el(id('soon','Soon')).estimateIcon['aria-label'],'预估');
+    assert.equal(phone.context.el(id('shortReset','ShortReset')).estimateIcon['aria-label'],'预估');
+    assert(!desktop.context.el(id('later','Later')).estimateIcon);
     assert.equal(phone.text(id('weekly','Weekly')), '3%');
 }
 
@@ -132,6 +137,8 @@ for (const prefix of ['', 'claude', 'antigravity']) {
     assert.equal(desktop.text(id('soon','Soon')), '2 小时 0 分钟');
     assert.equal(phone.text(id('short','Short')), 80);
     assert.equal(phone.text(id('shortReset','ShortReset')), '2h');
+    assert(!desktop.context.el(id('soon','Soon')).estimateIcon);
+    assert(!phone.context.el(id('shortReset','ShortReset')).estimateIcon);
 }
 const sameTimeFull = { ...newWindow, usedPercent: 0 };
 assert.equal(desktop.context.QuotaDisplay.shortCountdown(sameTimeFull, false, now), '2 小时 0 分钟');
@@ -158,13 +165,15 @@ const claudeWithEstimates = reading({
 });
 deliver(claudeWithEstimates);
 phone.context.show(mobilePayload(claudeWithEstimates));
-assert.equal(desktop.text('claudeShortLabel'), '预计重置');
+assert.equal(desktop.text('claudeShortLabel'), '重置');
 assert.equal(desktop.text('claudeSoon'), '1 小时 0 分钟');
-assert.equal(desktop.text('claudeLater'), '预计 1小时');
+assert.equal(desktop.text('claudeLater'), '1小时');
 assert.match(desktop.context.el('claudeSoon').title, /^预计重置时间/);
 assert.match(desktop.context.el('claudeLater').title, /预计重置时间/);
-assert.equal(phone.text('claudeShortReset'), '预计 1h');
-assert.equal(phone.text('claudeReset'), '预计 1小时');
+assert.equal(phone.text('claudeShortReset'), '1h');
+assert.equal(phone.text('claudeReset'), '1小时');
+assert(desktop.context.el('claudeSoon').estimateIcon && desktop.context.el('claudeLater').estimateIcon);
+assert(phone.context.el('claudeShortReset').estimateIcon && phone.context.el('claudeReset').estimateIcon);
 now = expectedReset * 1000;
 desktop.context.updateClaude();
 phone.context.show(mobilePayload(claudeWithEstimates));
@@ -174,6 +183,8 @@ assert.deepEqual([desktop.text('claudeSoon'), desktop.text('claudeLater')], [das
 assert.deepEqual([phone.text('claudeShortReset'), phone.text('claudeReset')], [dash, dash]);
 assert.equal(desktop.text('claudeShortLabel'), '重置');
 assert.match(desktop.context.el('claudeSoon').title, /—$/);
+assert(!desktop.context.el('claudeSoon').estimateIcon && !desktop.context.el('claudeLater').estimateIcon);
+assert(!phone.context.el('claudeShortReset').estimateIcon && !phone.context.el('claudeReset').estimateIcon);
 const actualAfterEstimate = reading({
     type: 'claude', state: 'ready',
     primary: { windowDurationMins: 300, usedPercent: 0, estimatedResetsAt: null },
@@ -191,7 +202,7 @@ const snapResetParent = { toggled: null, classList: { toggle(name, state) { snap
 const snapEls = {
     snapshotShort: { firstElementChild: snapShortFill, getAttribute: () => '', setAttribute: noop },
     snapshotLong: { firstElementChild: snapLongFill, getAttribute: () => '', setAttribute: noop },
-    snapshotReset: { textContent: '', parentElement: snapResetParent }
+    snapshotReset: { textContent: '', parentElement: snapResetParent, insertBefore: noop }
 };
 const origEl = desktop.context.el;
 desktop.context.el = id => snapEls[id] || origEl(id);
@@ -209,6 +220,7 @@ desktop.context.updateSnapshot({ primary: fiveHour, secondary: week }, end);
 assert.deepEqual(snapResetParent.toggled, ['done', true]);
 assert.equal(snapShortFill.textContent, '100%');
 assert.equal(snapEls.snapshotReset.textContent, '已重置');
+assert(snapEls.snapshotReset.estimateIcon);
 phone.run(part(mobile, 'function showSnapshot(', 'function show(data)'));
 for (const id of ['mobileSnapshotShort', 'mobileSnapshotLong','claudeMobileSnapshotShort','claudeMobileSnapshotLong','antigravityMobileSnapshotShort','antigravityMobileSnapshotLong','grokMobileSnapshotShort','grokMobileSnapshotLong']) {
     Object.assign(phone.context.el(id), { firstElementChild: { style: {} }, lastElementChild: {} });
@@ -252,6 +264,7 @@ for (const [index, name] of ['Beta', 'Charlie', 'Delta'].entries()) {
 desktop.context.showAccounts({ accountKey: 'FREE', accountName: 'Free main', backupAccounts: [] });
 desktop.context.updateAccountSnapshot(now);
 assert.equal(snapPanel.hidden, true);
+assert(!snapEls.snapshotReset.estimateIcon);
 assert.equal(syncedSnapshot, null);
 
 for (const agent of ['claude','antigravity','grok']) {
@@ -282,7 +295,7 @@ for (const agent of ['claude','antigravity','grok']) {
     phone.context.show({[agent]:{state:'signedOut'}});
     assert.equal(phone.context.el(agent+'MobileSnapshot').hidden,true);
 }
-assert.match(desktop.context.QuotaDisplay.backupReset({primary:{estimatedResetsAt:now/1000+3600}},now,true),/^预计/);
+assert.equal(desktop.context.QuotaDisplay.backupReset({primary:{estimatedResetsAt:now/1000+3600}},now,true),'1h');
 assert.equal(desktop.context.QuotaDisplay.backupReset({primary:{estimatedResetsAt:null,usedPercent:0}},now,true),'未知');
 for (const prefix of ['', 'claude','antigravity','grok']) {
     const id=prefix || 'codex';

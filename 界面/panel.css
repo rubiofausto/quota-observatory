@@ -557,3 +557,7 @@ html[data-theme="brutal"], [data-theme="brutal"] body, [data-theme="brutal"] mai
 .card-head .product-icon { flex:none; }
 .account-alias { letter-spacing:0; }
 .snapshot-countdown { width:auto; min-width:101px; }
+.estimate-icon { cursor:help; }
+@media (hover:none) { .estimate-icon:focus { outline:none; } }
+b > .estimate-icon { width:1em; height:1em; margin-right:.3em; vertical-align:-.12em; }
+.card-foot b > .estimate-icon { width:.66em; height:.66em; margin-right:.22em; vertical-align:.04em; }

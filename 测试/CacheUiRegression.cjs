@@ -6,8 +6,8 @@ const vm = require('node:vm');
 const ui = path.resolve(__dirname, '../界面');
 const panel = fs.readFileSync(path.join(ui, 'panel.js'), 'utf8');
 const mobile = fs.readFileSync(path.join(ui, 'mobile.html'), 'utf8');
-assert(panel.includes("未连接 · 缓存"), 'desktop missing disconnected-cache label');
-assert(mobile.includes("未连接 · 缓存"), 'mobile missing disconnected-cache label');
+assert(panel.includes('QuotaDisplay.status('), 'desktop bypassed shared cache status');
+assert(mobile.includes('QuotaDisplay.status('), 'mobile bypassed shared cache status');
 
 const lines = panel.split(/\n/);
 function sliceFn(name, nextNames) {

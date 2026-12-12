@@ -215,6 +215,9 @@ h2 { min-width:0; white-space:nowrap; }
     .phone-snapshot svg { width:11px; margin-right:2px; }
 }
 .card.weekly-only .short-reset { font-size:11px; letter-spacing:0; }
+.estimate-icon { cursor:help; }
+@media (hover:none) { .estimate-icon:focus { outline:none; } }
+b > .estimate-icon { width:1em; height:1em; margin-right:.25em; vertical-align:-.12em; }
 </style>
 </head>
 <body>
@@ -470,16 +473,20 @@ function showMeters(data, prefix) {
     part('fill').style.height = (weekly || 0)+'%';
     part('weekly').textContent = weekly === null ? '—' : weekly+'%';
     var countdown=QuotaDisplay.longCountdown(data.secondary,data.cached,now);
-    part('reset').textContent=countdown;
+    QuotaDisplay.setCountdown(part('reset'),countdown,data.secondary,now);
     var shortReset=part('shortReset');
-    shortReset.textContent=data.weeklyOnly?'周额度 · '+countdown:QuotaDisplay.shortCountdown(data.primary,data.cached,now,true);
-    shortReset.style.display=shortReset.textContent==='—'?'none':'';
+    var label=data.weeklyOnly?'周额度 · '+countdown:QuotaDisplay.shortCountdown(data.primary,data.cached,now,true);
+    shortReset.style.display=label==='—'?'none':'';
+    QuotaDisplay.setCountdown(shortReset,label,data.weeklyOnly?data.secondary:data.primary,now);
 }
 function showSnapshot(snapshot,prefix) {
     function part(id) {return el(prefix?prefix+id.charAt(0).toUpperCase()+id.slice(1):id);}
     var panel = part('mobileSnapshot');
     panel.hidden = !snapshot;
-    if (!snapshot) return;
+    if (!snapshot) {
+        QuotaDisplay.setCountdown(part('mobileSnapshotReset'),'',null,Date.now());
+        return;
+    }
     var name = snapshot.name || '副账号';
     part('mobileSnapshotName').textContent = name;
     part('mobileSnapshotName').setAttribute('data-seen',QuotaDisplay.recordTime(snapshot.at,Date.now()));
@@ -497,7 +504,8 @@ function showSnapshot(snapshot,prefix) {
     if(metric)metric.hidden=!!snapshot.weeklyOnly;
     meter('mobileSnapshotShort','短期',QuotaDisplay.shortRemaining(snapshot.primary,false,now));
     meter('mobileSnapshotLong','长期',QuotaDisplay.remaining(snapshot.secondary,false,now));
-    part('mobileSnapshotReset').textContent=QuotaDisplay.backupReset(snapshot,now,true);
+    QuotaDisplay.setCountdown(part('mobileSnapshotReset'),QuotaDisplay.backupReset(snapshot,now,true),
+        snapshot.weeklyOnly?snapshot.secondary:snapshot.primary,now);
 }
 function show(data) {
     var now=Date.now();

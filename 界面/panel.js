@@ -31,17 +31,15 @@ function cardCountdown(prefix, data, now, gauge) {
     var soonTitle=(cached || shortEstimate?'预计重置时间：':'重置时间：')+resetTime(primary,now,shortEstimate);
     var laterTitle=(cached || longEstimate?'长周期预计重置时间：':'长周期重置时间：')+resetTime(secondary,now,longEstimate);
     var label=cardPart(prefix,'shortLabel');
-    var reset=primary && primary.resetsAt;
     if(data && data.weeklyOnly){
         shortLabel=longLabel;
         soonTitle=laterTitle;
     }
-    var caption=shortEstimate || (cached && reset*1000>now)?'预计重置':'重置';
-    if (data && data.weeklyOnly) caption='周额度重置';
+    var caption=data && data.weeklyOnly?'周额度重置':'重置';
     if (label.textContent !== caption) label.textContent=caption;
-    if (later.textContent !== longLabel) later.textContent=longLabel;
+    QuotaDisplay.setCountdown(later,longLabel,secondary,now);
     if (later.title !== laterTitle) later.title=laterTitle;
-    if (soon.textContent !== shortLabel) soon.textContent=shortLabel;
+    QuotaDisplay.setCountdown(soon,shortLabel,data && data.weeklyOnly?secondary:primary,now);
     if (soon.title !== soonTitle) soon.title=soonTitle;
 }
 function updateCountdown(now) {
@@ -310,14 +308,17 @@ function showSnapshot(other, now, prefix) {
     var panel = cardPart(prefix,'otherAccount');
     panel.hidden = !other;
     if (panel.parentNode) panel.parentNode.classList.toggle('has-snapshot',!!other);
-    if (!other) return;
+    if (!other) {
+        QuotaDisplay.setCountdown(cardPart(prefix,'snapshotReset'),'',null,now);
+        return;
+    }
     var name = other.name || '副账号', label = cardPart(prefix,'snapshotName');
     if (label.textContent !== name) label.textContent = name;
     var stamp=QuotaDisplay.recordTime(other.at,now);
     if(label.title!==stamp)label.title=stamp;
     if(label.setAttribute)label.setAttribute('data-seen',stamp);
     var tip = weeklyResetTooltip(other.secondary, now);
-    if(QuotaDisplay.estimatedReset(other.secondary,now)!==null)tip='周额度'+QuotaDisplay.longCountdown(other.secondary,false,now)+'后重置';
+    if(QuotaDisplay.estimatedReset(other.secondary,now)!==null)tip='周额度预计 '+QuotaDisplay.longCountdown(other.secondary,false,now)+'后重置';
     if (panel.title !== tip) panel.title = tip;
 }
 function updateSnapshot(snapshot, now, prefix) {
@@ -344,7 +345,7 @@ function updateSnapshot(snapshot, now, prefix) {
     var label = QuotaDisplay.backupReset(snapshot,now,false);
     var countdown = cardPart(prefix,'snapshotReset');
     countdown.parentElement.classList.toggle('done', resetReached);
-    if (countdown.textContent !== label) countdown.textContent = label;
+    QuotaDisplay.setCountdown(countdown,label,snapshot.weeklyOnly?snapshot.secondary:snapshot.primary,now);
 }
 function showResetCards(value, holder, expiries) {
     holder = holder || el('resetCards');

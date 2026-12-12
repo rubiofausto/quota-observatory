@@ -12,10 +12,12 @@ var QuotaDisplay = (function () {
         return win && finite(win.usedPercent) && (cached || seconds===null || seconds>0)
             ? Math.max(0,Math.min(100,100-win.usedPercent)) : null;
     }
-    function shortRemaining(win,cached,now) {
+    function awaitingReading(win,now) {
         var seconds=secondsToReset(win,now);
-        return win && win.windowDurationMins===300 && seconds!==null && seconds<=0
-            ? 100 : remaining(win,cached,now);
+        return seconds!==null && seconds<=0 && win.windowDurationMins===300;
+    }
+    function shortRemaining(win,cached,now) {
+        return awaitingReading(win,now)?100:remaining(win,cached,now);
     }
     function shortCountdown(win,cached,now,compact) {
         var estimate=estimatedReset(win,now);
@@ -26,7 +28,7 @@ var QuotaDisplay = (function () {
             return '—';
         }
         if(seconds<=0)return win.windowDurationMins===300?'已重置':'待更新';
-        var prefix=estimate!==null?(compact?'预计 ':''):cached?'约 ':'';
+        var prefix=cached && estimate===null?'约 ':'';
         if(seconds<60)return prefix+(compact?'<1m':'不到 1 分钟');
         var minutes=Math.ceil(seconds/60), hours=Math.floor(minutes/60);
         if(compact)return prefix+(hours?hours+'h':'')+(minutes%60 || !hours?minutes%60+'m':'');
@@ -45,7 +47,70 @@ var QuotaDisplay = (function () {
         if(seconds<=0)return '待更新';
         var hours=Math.floor(seconds/3600),days=Math.floor(hours/24);
         var time=hours?(hours%24)+'小时':Math.ceil(seconds/60)+'分钟';
-        return (estimate!==null?'预计 ':cached?'约 ':'')+(days?days+'天':'')+time;
+        return (cached && estimate===null?'约 ':'')+(days?days+'天':'')+time;
+    }
+    var tip, activeIcon, hideTimer;
+    function hideTip() {
+        clearTimeout(hideTimer);
+        if(tip)tip.hidden=true;
+        activeIcon=null;
+    }
+    function showTip() {
+        if(!tip) {
+            tip=document.createElement('div');
+            tip.textContent='预估';
+            tip.setAttribute('role','tooltip');
+            tip.style.cssText='position:fixed;z-index:9999;pointer-events:none;padding:5px 10px;border-radius:5px;background:#283940;color:white;font:14px/1.35 "Microsoft YaHei UI",sans-serif';
+            document.body.appendChild(tip);
+            window.addEventListener('resize',hideTip);
+            document.addEventListener('keydown',function(e){if(e.key==='Escape')hideTip();});
+        }
+        clearTimeout(hideTimer);
+        activeIcon=this;
+        var box=this.getBoundingClientRect();
+        tip.hidden=false;
+        tip.style.left=Math.max(4,Math.min(innerWidth-tip.offsetWidth-4,(box.left+box.right-tip.offsetWidth)/2))+'px';
+        tip.style.top=(box.bottom+tip.offsetHeight+6<innerHeight?box.bottom+5:box.top-tip.offsetHeight-5)+'px';
+    }
+    function estimateIcon() {
+        var icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+        icon.setAttribute('viewBox','0 0 20 20');
+        icon.setAttribute('class','estimate-icon');
+        icon.setAttribute('role','button');
+        icon.setAttribute('aria-label','预估');
+        icon.setAttribute('tabindex','0');
+        icon.setAttribute('title','');
+        icon.innerHTML='<circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10 5.7v5.2M10 14v.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
+        icon.onmouseenter=icon.onfocus=showTip;
+        icon.onmouseleave=icon.onblur=hideTip;
+        icon.onclick=function(){showTip.call(icon);hideTimer=setTimeout(hideTip,1800);};
+        icon.onkeydown=function(e){
+            if(e.key==='Enter' || e.key===' '){e.preventDefault();showTip.call(icon);}
+        };
+        return icon;
+    }
+    function setCountdown(node,label,win,now) {
+        var marked=estimatedReset(win,now)!==null || awaitingReading(win,now);
+        var icon=node.estimateIcon, dial=node.ownerSVGElement;
+        if(node.textContent===label && !!icon===marked)return;
+        if(icon && icon===activeIcon)hideTip();
+        if(icon && dial)dial.removeChild(icon);
+        node.textContent=label;
+        node.estimateIcon=null;
+        // Replace the snapshot clock/check instead of showing two icons.
+        var previous=node.previousElementSibling;
+        if(!dial && previous && previous.localName==='svg')previous.style.display=marked?'none':'';
+        if(dial)node.setAttribute('x',marked?'99':'90');
+        if(!marked)return;
+        icon=node.estimateIcon=estimateIcon();
+        if(dial) {
+            // The phone countdown is SVG text, so its icon sits alongside it.
+            icon.setAttribute('x',81-node.getComputedTextLength()/2);
+            icon.setAttribute('y','121');
+            icon.setAttribute('width','15');
+            icon.setAttribute('height','15');
+            dial.appendChild(icon);
+        } else node.insertBefore(icon,node.firstChild);
     }
     function recordTime(at,now) {
         var d=new Date(at);
@@ -83,6 +148,6 @@ var QuotaDisplay = (function () {
         if(win && win.estimatedResetsAt!==undefined && secondsToReset(win,now)===null)return '未知';
         return snapshotCountdown(win,now,compact);
     }
-    return {readings:readings,status:status,recordTime:recordTime,cloneRow:cloneRow,backupReset:backupReset,remaining:remaining,shortRemaining:shortRemaining,shortCountdown:shortCountdown,
+    return {setCountdown:setCountdown,readings:readings,status:status,recordTime:recordTime,cloneRow:cloneRow,backupReset:backupReset,remaining:remaining,shortRemaining:shortRemaining,shortCountdown:shortCountdown,
         snapshotCountdown:snapshotCountdown,longCountdown:longCountdown,estimatedReset:estimatedReset};
 })();
