@@ -562,6 +562,12 @@ html[data-theme="brutal"], [data-theme="brutal"] body, [data-theme="brutal"] mai
 b > .estimate-icon { width:1em; height:1em; margin-right:.3em; vertical-align:-.12em; }
 .card-foot b > .estimate-icon { width:.66em; height:.66em; margin-right:.22em; vertical-align:.04em; }
 
+/* Keep the desktop toolbar in place when the language changes. */
+body:not(.lan-panel) .desktop-tab-label { width: 4em; text-align: left; }
+body:not(.lan-panel) header.has-inline-tabs #date { width: 102px; text-align: center; }
+body:not(.lan-panel) header.has-inline-tabs #showOrb { width: 106px; padding: 0; }
+[data-theme="brutal"] body:not(.lan-panel) header.has-inline-tabs #showOrb { width: 108px; }
+[data-theme="brutal"] body:not(.lan-panel) .desktop-tab-label { width: 4.5em; margin-right: -.5em; }
 #languageToggle { padding: 0; font: 600 15px/1 "Segoe UI", "Microsoft YaHei UI", sans-serif; }
 html:lang(en) .card.weekly-only .face::after { content: "Weekly"; }
 html:lang(en) .card-head .chip { font-size: 19px; max-width: 184px; overflow: hidden; text-overflow: ellipsis; }
