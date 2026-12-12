@@ -22,10 +22,10 @@ sealed partial class MatchSchedule {
                 continue;
             }
             if(!feed.Matches.Any(m=>m.Id==old.Id))
-                await ReadScoreChange(feed,old,all.FirstOrDefault(m=>m.Id==old.Id && m.Finished));
+                await ReadScoreChange(old,all.FirstOrDefault(m=>m.Id==old.Id && m.Finished));
         }
         foreach(var match in feed.Matches) {
-            if(!match.Live || match.DotaGame)continue;
+            if(!match.Live || match.DotaGame || (!Alerts(match,match.IsDota?"series":"goal") && !Alerts(match,"final")))continue;
             ScheduledMatch old;
             if(!feed.Scores.TryGetValue(match.Id,out old))
                 old=previous.FirstOrDefault(m=>m.Id==match.Id && !m.Live);
@@ -38,13 +38,13 @@ sealed partial class MatchSchedule {
             }
             match.ScoreSeen=now;
             feed.Scores[match.Id]=match;
-            if(old!=null && (old.Score??"0 - 0")!=match.Score)
-                await ReadScoreChange(feed,old,match);
+            if(old!=null && Alerts(match,match.IsDota?"series":"goal") && (old.Score??"0 - 0")!=match.Score)
+                await ReadScoreChange(old,match);
         }
     }
 
     // The last goal/map can drop the match from the live list before the next poll.
-    async Task ReadScoreChange(Feed feed,ScheduledMatch old,ScheduledMatch current) {
+    async Task ReadScoreChange(ScheduledMatch old,ScheduledMatch current) {
         string raw=null;
         var source=current??old;
         var id=source.SiteId??source.Id;
@@ -59,8 +59,8 @@ sealed partial class MatchSchedule {
         if(!old.IsDota && !source.Backup) {
             var goals=FootballGoals(old,id,raw,ref score);
             if(goals!=null) {
-                foreach(var goal in goals)ScoreChanges.Enqueue(goal);
-                if(current==null)feed.Scores.Remove(old.Id);
+                if(Alerts(old,"goal"))foreach(var goal in goals)ScoreChanges.Enqueue(goal);
+                if(current==null)Finish(old,score);
                 return;
             }
         }
@@ -81,8 +81,15 @@ sealed partial class MatchSchedule {
                 score=current.Score;
             }
         }
-        if(QueueScore(old,score,raw,current==null?null:current.BbcGame) && (current==null || current.Finished))
-            feed.Scores.Remove(old.Id);
+        if(QueueScore(old,ref score,raw,current==null?null:current.BbcGame) && (current==null || current.Finished))
+            Finish(old,score);
+    }
+
+    void Finish(ScheduledMatch old,string score) {
+        (old.IsDota?dota:football).Scores.Remove(old.Id);
+        if(Alerts(old,"final"))ScoreChanges.Enqueue(new ScoreChange {
+            Title=MatchNotice.Teams(old,score.Replace(" - ",":")),Body=Program.Tr("比赛结束","Full time")
+        });
     }
 
     static List<ScoreChange> FootballGoals(ScheduledMatch old,string id,string raw,ref string score) {
@@ -128,7 +135,7 @@ sealed partial class MatchSchedule {
         return current==score && changes.Count>0?changes:null;
     }
 
-    bool QueueScore(ScheduledMatch old,string score,string raw,object bbcGame) {
+    bool QueueScore(ScheduledMatch old,ref string score,string raw,object bbcGame) {
         string body;
         if(old.IsDota) {
             if(old.DotaGame)return false;
@@ -144,7 +151,7 @@ sealed partial class MatchSchedule {
         var a=ScorePattern.Match(old.Score??"0 - 0");
         var b=ScorePattern.Match(score??"");
         if(!a.Success || !b.Success)return false;
-        if(a.Value==b.Value)return true;
+        if(a.Value==b.Value || !Alerts(old,old.IsDota?"series":"goal"))return true;
         if(ScoreDecreased(a.Value,b.Value))
             body=Program.Tr("比分更正","Score corrected");
         ScoreChanges.Enqueue(new ScoreChange {Title=MatchNotice.Teams(old,score.Replace(" - ",":")),Body=body});

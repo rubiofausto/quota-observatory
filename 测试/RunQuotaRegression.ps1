@@ -19,7 +19,7 @@ try {
     $matches=Join-Path $temp 'MatchAlertsRegression.exe'
     & $compiler /nologo /codepage:65001 /platform:x64 /r:System.Net.Http.dll /r:System.Web.Extensions.dll "/out:$matches" (Join-Path $PSScriptRoot 'MatchAlertsRegression.cs')
     if($LASTEXITCODE -ne 0){throw '比赛提醒回归测试编译失败'}
-    & $matches $Executable
+    & $matches $Executable $temp
     if($LASTEXITCODE -ne 0){throw '比赛提醒回归失败'}
     & node (Join-Path $PSScriptRoot 'QuotaUiRegression.cjs')
     if($LASTEXITCODE -ne 0){throw '余量界面回归失败'}

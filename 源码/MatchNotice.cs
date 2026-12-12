@@ -10,6 +10,10 @@ sealed class MatchNotice : Form {
         {"西甲","La Liga"},{"欧冠","Champions League"},{"国王杯","Copa del Rey"},{"西班牙超级杯","Spanish Super Cup"},
         {"英联杯","League Cup"},{"足总杯","FA Cup"},{"中场休息","Half-time"},{"单局进行中","In game"}
     };
+    static MatchNotice() {
+        foreach(var entry in MatchCatalog.English)
+            if(!EnglishNames.ContainsKey(entry.Key))EnglishNames.Add(entry.Key,entry.Value);
+    }
     internal static string NameForDisplay(string value) {
         string name;
         if(!Program.English || String.IsNullOrEmpty(value))return value;
@@ -95,7 +99,7 @@ sealed class MatchNotice : Form {
     void AddTeam(string team,bool marked,bool dota) {
         var line=new FlowLayoutPanel {AutoSize=true,WrapContents=false,Margin=new Padding(0,0,0,2)};
         line.Controls.Add(new Label {Text=TeamName(team),AutoSize=true,MaximumSize=new Size(237,0),Margin=new Padding(0,1,0,0)});
-        if(marked)line.Controls.Add(new Label {Text=dota?"CN":"★",AutoSize=true,
+        if(marked)line.Controls.Add(new Label {Text=dota && Array.IndexOf(MatchCatalog.Dota["中国赛区"],team)>=0?"CN":"★",AutoSize=true,
             BackColor=dota?Color.FromArgb(165,39,51):Color.FromArgb(8,107,131),ForeColor=Color.White,
             Margin=new Padding(4,0,0,0),Padding=new Padding(3,1,3,1)});
         teams.Controls.Add(line);

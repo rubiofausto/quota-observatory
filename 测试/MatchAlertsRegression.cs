@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Reflection;
@@ -71,18 +72,18 @@ sealed class MatchAlertsRegression : HttpMessageHandler {
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));
         string result=host=="www.bbc.com"?Bbc():host=="hawk.live"?Hawk():
             path.Contains("/summary?event=42")?summary:
-            path.Contains("/schedule?")?(football==null?"{\"events\":[]}":Fixture(football)):
+            (path.Contains("/schedule?") || path.Contains("/scoreboard?"))?(football==null?"{\"events\":[]}":Fixture(football)):
             path.Contains("/dota2/matches/ps-7")?final:
             "Dota 2 /dota2/"+Card("ps-7",series)+Card("823",kills);
         return Task.FromResult(new HttpResponseMessage {Content=new StringContent(result)});
     }
 
     static int Main(string[] args) {
-        try { new MatchAlertsRegression().Run(Assembly.LoadFrom(args[0])); return 0; }
+        try { new MatchAlertsRegression().Run(Assembly.LoadFrom(args[0]),args[1]); return 0; }
         catch(Exception ex) { Console.Error.WriteLine(ex); return 1; }
     }
 
-    void Run(Assembly app) {
+    void Run(Assembly app,string temp) {
         var type=app.GetType("MatchSchedule",true);
         type.GetField("Client",BindingFlags.Static|BindingFlags.NonPublic).SetValue(null,new HttpClient(this));
         var schedule=Activator.CreateInstance(type,Private,null,new object[]{null},null);
@@ -165,6 +166,48 @@ sealed class MatchAlertsRegression : HttpMessageHandler {
         check(true,"");
         series=null;
         check(true,"Team B 0:3 XG / Dota 2 大比分");
+        string path=Path.Combine(temp,"match-reminders.json");
+        Func<object> reload=()=>Activator.CreateInstance(type,Private,null,new object[]{path},null);
+        schedule=reload();
+        Func<string> preferences=()=>Json.Serialize(type.GetMethod("FollowData",Private).Invoke(schedule,null));
+        var save=type.GetMethod("SaveFollows",Private);
+        Action<string[],string[],string[],string[]> choose=(stars,bells,leagues,types)=>{
+            var payload=Json.Serialize(new {stars,bells,leagues,types});
+            schedule=save.Invoke(schedule,new object[]{payload});
+            alerts=type.GetField("ScoreChanges",Private).GetValue(schedule);
+        };
+        string[] none=new string[0];
+        if(!preferences().Contains("\"stars\":[]"))throw new Exception("New user inherited personal teams");
+        File.WriteAllText(path,"{}");
+        schedule=reload();
+        if(!preferences().Contains("\"stars\":[\"巴塞罗那\""))throw new Exception("Legacy follows lost");
+        choose(none,none,new[]{"西甲","中国赛区"},new[]{"start","goal","series"});
+        football="0";series="0";
+        check(false,"");
+        if(!state("football").Contains("巴塞罗那") || !state("dota").Contains("XG") || state("football").Contains("\"firstMarked\":true"))
+            throw new Exception("Follow entire competition");
+        football="1";series="1";
+        check(true,"");
+        var due=type.GetMethod("Due",Private);
+        Func<int> reminders=()=>((IEnumerable)due.Invoke(schedule,new object[]{DateTimeOffset.UtcNow.AddSeconds(20)})).Cast<object>().Count();
+        if(reminders()!=0)throw new Exception("Quiet competitions sent alerts");
+        choose(new[]{"巴塞罗那","皇家马德里","XG"},new[]{"巴塞罗那","XG"},new[]{"西甲"},new[]{"start","goal","final"});
+        schedule=reload();
+        alerts=type.GetField("ScoreChanges",Private).GetValue(schedule);
+        football="0"; series="0";
+        check(false,"");
+        if(reminders()!=1 || reminders()!=0)throw new Exception("Kickoff toggle or duplicate");
+        football="1";series="1";summary=Goals("Gavi");
+        check(true,"巴萨 1:0 皇马 / Gavi 进球");
+        series=null;
+        check(true,"XG 3:0 Team B / 比赛结束");
+        check(true,"");
+        choose(none,none,none,none);
+        schedule=reload();
+        check(false,"");
+        if(!preferences().Contains("\"stars\":[]") || state("football").Contains("巴塞罗那") || state("dota").Contains("XG"))
+            throw new Exception("Empty choice was not preserved");
+        Console.WriteLine("PASS: first run, legacy choices, competitions, regions, saved alerts, final only and clear all.");
         Console.WriteLine("PASS: BBC/Hawk failover, reversed series, offline cache, lagging recovery and mixed sources.");
         Console.WriteLine("PASS: background goals, scorer, rapid goals, deduplication, missing data, corrections, Dota series, final and kill filtering.");
     }

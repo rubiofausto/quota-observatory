@@ -157,7 +157,7 @@ internal sealed class PanelWindow : Form
 
 	private readonly DesktopPreferences preferences;
 
-	private readonly MatchSchedule matchSchedule;
+	private MatchSchedule matchSchedule;
 
 	private bool updating;
 
@@ -537,6 +537,8 @@ internal sealed class PanelWindow : Form
 					preview = LanPreview.TryStart(preferences.matches ? (Action)RequestTabletMatchRefresh : null, preferences);
 				string optionsScript = File.ReadAllText(Path.Combine(uiDir, "desktop-options.js"), Encoding.UTF8);
 				await core.AddScriptToExecuteOnDocumentCreatedAsync(preferences.Script(preview) + optionsScript);
+				if (preferences.matches)
+					await core.AddScriptToExecuteOnDocumentCreatedAsync(File.ReadAllText(Path.Combine(uiDir, "match-follows.js"), Encoding.UTF8));
 				string deviceScript = Path.Combine(uiDir, "device-battery.js");
 				if (File.Exists(deviceScript))
 				{
@@ -546,6 +548,29 @@ internal sealed class PanelWindow : Form
 				{
 					if (!args.Source.StartsWith("https://quota-panel.local/index.html", StringComparison.Ordinal)) return;
 					string command = args.TryGetWebMessageAsString();
+					if (preferences.matches && command == "matchFollows")
+					{
+						core.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(matchSchedule.FollowData()));
+						return;
+					}
+					if (preferences.matches && command.StartsWith("matchFollows:", StringComparison.Ordinal))
+					{
+						try
+						{
+							matchSchedule = matchSchedule.SaveFollows(command.Substring("matchFollows:".Length));
+						}
+						catch (Exception)
+						{
+							core.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new { type = "matchFollowsSaved", ok = false }));
+							return;
+						}
+						matchNotices.Clear();
+						if (matchNotice != null) matchNotice.Dismiss();
+						core.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new { type = "matchFollowsSaved", ok = true }));
+						PublishMatchSchedule();
+						await matchSchedule.Refresh(PublishMatchSchedule);
+						return;
+					}
 					if (command.StartsWith("preferences:", StringComparison.Ordinal))
 					{
 						if (updating) return;

@@ -31,7 +31,7 @@
         return true;
     }
 
-    function team(container,name,marked,dota,logo,isRight) {
+    function team(container,name,marked,china,logo,isRight) {
         var nameplate=document.createElement('span'), text=document.createElement('strong');
         var crest=document.createElement('span');
         nameplate.className='match-team-name';
@@ -39,7 +39,7 @@
         text.textContent=name;
         if(marked) {
             var label=document.createElement('span');
-            if(dota) {
+            if(china) {
                 label.className='match-badge match-cn';
                 label.textContent='CN';
                 label.setAttribute('aria-label',tr('中国赛区','China region'));
@@ -76,8 +76,8 @@
     }
 
     function matchTeams(board,match,dota) {
-        team(board.querySelector('.match-left'),match.first,match.firstMarked,dota,match.firstLogo,false);
-        team(board.querySelector('.match-right'),match.second,match.secondMarked,dota,match.secondLogo,true);
+        team(board.querySelector('.match-left'),match.first,match.firstMarked,match.firstChina,match.firstLogo,false);
+        team(board.querySelector('.match-right'),match.second,match.secondMarked,match.secondChina,match.secondLogo,true);
     }
 
     function countdownText(ms) {
@@ -91,8 +91,8 @@
     function heroNote(match,dota,feedState) {
         var parts=[];
         if(dota) {
-            if(match.firstMarked && match.secondMarked)parts.push(tr('中国德比对决','China derby'));
-            else if(match.firstMarked || match.secondMarked)parts.push(tr('中国战队出战','Chinese team'));
+            if(match.firstChina && match.secondChina)parts.push(tr('中国德比对决','China derby'));
+            else if(match.firstMarked || match.secondMarked)parts.push(tr('关注战队出战','Followed team'));
             else parts.push(tr('Dota 2 焦点赛','Featured Dota 2'));
         } else {
             if(match.firstMarked && match.secondMarked)parts.push(tr('双关注豪门对决','Two followed teams'));
@@ -115,7 +115,7 @@
             clock=tr('已进行 ','Elapsed: ')+minutes+tr(' 分钟','m');
         }
         var progress=feedState==='stale'?tr('数据暂未更新','Last result'):(clock||tr('进行中','Live'));
-        var foot=(dota?tr('CN Dota 2 实况','CN Dota 2'):tr('足球实况','Football'))+tr(' · 开赛时间 ',' · Start ')+t.clock;
+        var foot=(dota?tr('Dota 2 实况','Dota 2'):tr('足球实况','Football'))+tr(' · 开赛时间 ',' · Start ')+t.clock;
         row.innerHTML=
             '<div class="match-card-meta">'+
                 '<span class="match-meta-left">'+
@@ -310,6 +310,7 @@
         });
 
         var note=feedStatusNote(latest);
+        if(latest.noFollows && bridge && window.attachMatchFollows)note=tr('点「管理关注」选择球队、战队或赛事','Choose your teams and competitions in Manage follows.');
         if(!liveList.childElementCount && !picked.length && !rest.length) {
             statusEl.textContent=note||(followedOnly?tr('当前暂无已关注队伍的待开赛场次','No upcoming matches for followed teams'):tr('暂无待开赛场次','No upcoming matches'));
         } else {
@@ -386,6 +387,7 @@
                 '</section>'+
             '</div>';
 
+        if(bridge && window.attachMatchFollows)window.attachMatchFollows(page);
         var filterButtons=page.querySelectorAll('.match-filter-btn');
         for(var i=0;i<filterButtons.length;i++) {
             filterButtons[i].addEventListener('click',function(){

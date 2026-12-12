@@ -22,6 +22,7 @@ new vm.Script(lanPanel);
 new vm.Script(deviceBattery);
 new vm.Script(read('desktop-options.js'));
 new vm.Script(matchSchedule);
+new vm.Script(read('match-follows.js'));
 for (const block of mobile.matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(block[1]);
 
 function part(source, start, end) {
@@ -83,7 +84,7 @@ const active = (key, name, extra = {}) => deliver(reading({
 }));
 active('B', 'Beta');
 active('A', 'Alpha');
-for (const type of ['matchSchedule', 'network', 'networkScores', 'resetForecast', 'agentActivity', 'a-new-feature', undefined]) deliver({ type });
+for (const type of ['matchSchedule', 'matchFollows', 'matchFollowsSaved', 'network', 'networkScores', 'resetForecast', 'agentActivity', 'a-new-feature', undefined]) deliver({ type });
 assert.deepEqual([desktop.text('left'), desktop.text('accountAlias')], [11, 'Alpha'], 'Feature refresh overwrote Codex');
 deliver({ type: 'codex', state: 'syncing' });
 assert.deepEqual([desktop.text('left'), desktop.text('accountAlias')], [dash, ''], 'Old account persisted into switch');

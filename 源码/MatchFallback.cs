@@ -9,10 +9,12 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
 sealed partial class MatchSchedule {
-    static readonly Dictionary<string,string> BbcTeams=new Dictionary<string,string> {
-        {"83","barcelona"},{"86","real-madrid"},{"382","manchester-city"}
+    static readonly Dictionary<string,string> BbcBoards=new Dictionary<string,string> {
+        {"西甲","spanish-la-liga"},{"英超","premier-league"},{"欧冠","champions-league"},{"德甲","german-bundesliga"},
+        {"法甲","french-ligue-one"},{"意甲","italian-serie-a"},{"世界杯","world-cup"}
     };
     static readonly Dictionary<string,string> BbcLeagues=new Dictionary<string,string> {
+        {"German Bundesliga","德甲"},{"Italian Serie A","意甲"},{"French Ligue 1","法甲"},{"FIFA World Cup","世界杯"},
         {"Premier League","英超"},{"Spanish La Liga","西甲"},{"UEFA Champions League","欧冠"},
         {"Copa del Rey","国王杯"},{"Spanish Super Cup","西班牙超级杯"},{"League Cup","英联杯"},{"FA Cup","足总杯"}
     };
@@ -27,14 +29,16 @@ sealed partial class MatchSchedule {
         return null;
     }
 
-    static async Task<ScheduledMatch[]> ReadBbc(string team,DateTimeOffset now,bool includeFixtures) {
-        string url="https://www.bbc.com/sport/football/teams/"+BbcTeams[team]+"/scores-fixtures";
-        var pages=new List<Task<ScheduledMatch[]>> {TryMatches(async ()=>ParseBbc(await Client.GetStringAsync(url)))};
+    async Task<ScheduledMatch[]> ReadBbc(string team,DateTimeOffset now,bool includeFixtures) {
+        string board=BbcBoards.ContainsKey(team)?team:null;
+        string path=board==null?"teams/"+MatchCatalog.Slugs[team]:BbcBoards[board];
+        string url="https://www.bbc.com/sport/football/"+path+"/scores-fixtures";
+        var pages=new List<Task<ScheduledMatch[]>> {TryMatches(async ()=>ParseBbc(await Client.GetStringAsync(url),board))};
         // On match days the team landing page often contains just today's match.
         if(includeFixtures) {
             foreach(string month in new[]{now,now.AddDays(7)}.Select(d=>d.ToString("yyyy-MM",CultureInfo.InvariantCulture)).Distinct()) {
                 string fixtures=url+"/"+month+"?filter=fixtures";
-                pages.Add(TryMatches(async ()=>ParseBbc(await Client.GetStringAsync(fixtures))));
+                pages.Add(TryMatches(async ()=>ParseBbc(await Client.GetStringAsync(fixtures),board)));
             }
         }
         var results=await Task.WhenAll(pages.ToArray());
@@ -42,7 +46,7 @@ sealed partial class MatchSchedule {
         return results.Where(page=>page!=null).SelectMany(page=>page).ToArray();
     }
 
-    static ScheduledMatch[] ParseBbc(string html) {
+    ScheduledMatch[] ParseBbc(string html,string board) {
         var embedded=Regex.Match(html,@"window\.__INITIAL_DATA__\s*=\s*(""[^<]+"")\s*;?\s*</script>");
         if(!embedded.Success)throw new InvalidOperationException("Missing BBC fixture data.");
         var json=new JavaScriptSerializer {MaxJsonLength=4000000};
@@ -58,7 +62,7 @@ sealed partial class MatchSchedule {
             var second=Text(away,"fullName");
             bool firstMarked=BbcName(home,ref first);
             bool secondMarked=BbcName(away,ref second);
-            if(!firstMarked && !secondMarked)continue;
+            if(board==null && !firstMarked && !secondMarked)continue;
             DateTimeOffset starts;
             string id=Text(game,"id"),status=Text(game,"status");
             if(id=="" || first=="" || second=="" || !ParseTime(Text(game,"startDateTime"),out starts))continue;
@@ -68,19 +72,19 @@ sealed partial class MatchSchedule {
             if(!BbcLeagues.TryGetValue(league,out competition))competition=league;
             string clock=Text(Value(game,"periodLabel"),"value");
             matches.Add(new ScheduledMatch {Id="football:bbc-"+id,Backup=true,BbcGame=game,Starts=starts,
-                First=first,Second=second,FirstMarked=firstMarked,SecondMarked=secondMarked,Competition=competition,
+                First=first,Second=second,FirstMarked=firstMarked,SecondMarked=secondMarked,Competition=board??competition,
                 Live=status=="MidEvent",Finished=status=="PostEvent",Score=status=="PreEvent"?null:FootballScore(home,away),
                 MatchClock=clock=="HT"?"中场休息":clock.Replace('\'','′')});
         }
         return matches.ToArray();
     }
 
-    static bool BbcName(object side,ref string name) {
+    bool BbcName(object side,ref string name) {
         var slug=Text(side,"urn").Split(':').Last();
-        foreach(var team in BbcTeams) {
+        foreach(var team in MatchCatalog.Slugs) {
             if(slug!=team.Value)continue;
-            name=FootballTeams[team.Key];
-            return true;
+            name=MatchCatalog.Names[team.Key];
+            return FootballTeams.ContainsKey(team.Key);
         }
         return false;
     }
@@ -110,11 +114,11 @@ sealed partial class MatchSchedule {
         return last.Name+Program.Tr(last.Own?" 乌龙球":" 进球",last.Own?" (OG)":"");
     }
 
-    static async Task<ScheduledMatch[]> ReadHawk() {
+    async Task<ScheduledMatch[]> ReadHawk() {
         return ParseHawk(await Client.GetStringAsync("https://hawk.live/"));
     }
 
-    static ScheduledMatch[] ParseHawk(string html) {
+    ScheduledMatch[] ParseHawk(string html) {
         var embedded=Regex.Match(html,@"data-page=""([^""]+)""");
         if(!embedded.Success)throw new InvalidOperationException("Missing Hawk Live data.");
         var root=new JavaScriptSerializer().DeserializeObject(WebUtility.HtmlDecode(embedded.Groups[1].Value));
@@ -128,12 +132,15 @@ sealed partial class MatchSchedule {
                 string knownFirst,knownSecond;
                 bool firstMarked=DotaTeams.TryGetValue(first,out knownFirst);
                 bool secondMarked=DotaTeams.TryGetValue(second,out knownSecond);
-                if(!firstMarked && !secondMarked)continue;
+                var competition=Text(Value(game,"championship"),"name");
+                first=DotaNameFor(first);
+                second=DotaNameFor(second);
+                if(!firstMarked && !secondMarked && !WantsDota(competition,first,second))continue;
                 DateTimeOffset starts;
                 if(Text(game,"id")=="" || first=="" || second=="" || !ParseTime(Text(game,"startAt"),out starts))continue;
                 var score=Text(game,"team1Score")+" - "+Text(game,"team2Score");
                 matches.Add(new ScheduledMatch {Id="dota:hawk-"+Text(game,"id"),Backup=true,Starts=starts,
-                    Competition=Text(Value(game,"championship"),"name"),First=firstMarked?knownFirst:first,
+                    Competition=competition,First=firstMarked?knownFirst:first,
                     Second=secondMarked?knownSecond:second,FirstMarked=firstMarked,SecondMarked=secondMarked,
                     Live=list=="seriesList",Finished=list=="latestSeriesResults",Score=ScorePattern.IsMatch(score)?score:null});
             }
@@ -141,9 +148,24 @@ sealed partial class MatchSchedule {
         return matches.ToArray();
     }
 
+    async Task<ScheduledMatch[]> ReadLeague(string league,DateTimeOffset now) {
+        string url="https://site.api.espn.com/apis/site/v2/sports/soccer/"+MatchCatalog.Leagues[league]+"/scoreboard?dates=";
+        var months=new[]{now.AddHours(-4),now,now.AddDays(7)}.Select(t=>t.ToString("yyyyMM",CultureInfo.InvariantCulture)).Distinct();
+        var pages=await Task.WhenAll(months.Select(month=>Client.GetStringAsync(url+month+"&limit=150")));
+        // A full month can contain dozens of games. Keep parsing off the dashboard thread.
+        return await Task.Run(()=>pages.SelectMany(page=>ParseFootball(page,league)).ToArray());
+    }
+
     async Task<ScheduledMatch[]> ReadFootball(DateTimeOffset now,bool full) {
-        var teams=FootballTeams.Keys.ToArray();
+        var teams=FootballTeams.Keys.Concat(follows.leagues.Where(BbcBoards.ContainsKey)).ToArray();
+        if(teams.Length==0)return new ScheduledMatch[0];
         var pages=await Task.WhenAll(teams.Select(async id=>{
+            if(BbcBoards.ContainsKey(id)) {
+                var board=await TryMatches(()=>ReadLeague(id,now));
+                if(board!=null)return board;
+                football.UsingBackup=true;
+                return await ReadBbc(id,now,true);
+            }
             var primary=await TryMatches(async ()=>ParseFootball(await Client.GetStringAsync(
                 "https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/"+id+"/schedule?fixture=true")).ToArray());
             if(primary!=null && !primary.Any(m=>m.Live && !ScorePattern.IsMatch(m.Score??""))) {
@@ -164,11 +186,13 @@ sealed partial class MatchSchedule {
         if(pages.All(page=>page==null))throw new InvalidOperationException("Football sources unavailable.");
         var matches=new List<ScheduledMatch>();
         for(int i=0;i<teams.Length;i++) {
-            var team=FootballTeams[teams[i]];
             if(pages[i]!=null)matches.AddRange(pages[i]);
             else {
                 football.Partial=true;
-                matches.AddRange(football.Matches.Where(m=>m.First==team || m.Second==team));
+                string team;
+                if(FootballTeams.TryGetValue(teams[i],out team))
+                    matches.AddRange(football.Matches.Where(m=>m.First==team || m.Second==team));
+                else matches.AddRange(football.Matches.Where(m=>m.Competition==teams[i]));
             }
         }
         return WithinWindow(matches.OrderBy(m=>m.Backup),now,ReminderGrace);
@@ -202,7 +226,8 @@ sealed partial class MatchSchedule {
         }
         // Football opponents can have different spellings. Match on a followed side and kickoff.
         return Math.Abs((a.Starts-b.Starts).TotalMinutes)<=10 &&
-            ((a.FirstMarked && a.First==b.First) || (a.SecondMarked && a.Second==b.Second));
+            ((a.FirstMarked && a.First==b.First) || (a.SecondMarked && a.Second==b.Second) ||
+             (a.First==b.First && a.Second==b.Second));
     }
 
     static void Align(ScheduledMatch match,ScheduledMatch old) {
