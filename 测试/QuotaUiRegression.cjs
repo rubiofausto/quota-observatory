@@ -292,6 +292,12 @@ for (const prefix of ['', 'antigravity','grok']) {
     assert.equal(desktop.text(prefix?prefix+'Left':'left'),3);
     assert.equal(phone.text(prefix?prefix+'Short':'short'),3);
 }
+assert.equal(desktop.text('grokWeekly'),'3%');
+assert.equal(phone.text('grokWeekly'),'3%');
+assert.equal(desktop.text('grokLater'),desktop.text('grokSoon'));
+assert.equal(phone.text('grokReset'),'2小时');
+assert(!read('panel.css').includes('.card.weekly-only .battery-metric'), 'Desktop and iPad hid Grok battery');
+assert(!mobile.includes('.card.weekly-only .side'), 'Phone hid Grok battery');
 assert(lanPanel.includes('safe(renderGrok, data.grok'));
 console.log('PASS: independent agent names, mobile snapshots, weekly-only and sign-out.');
 

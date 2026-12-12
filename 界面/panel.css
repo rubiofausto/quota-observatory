@@ -537,8 +537,8 @@ html[data-theme="brutal"], [data-theme="brutal"] body, [data-theme="brutal"] mai
 .snapshot-name[data-seen]:not([data-seen=""])::after {
     content:attr(data-seen); display:block; font:500 11px/14px "Microsoft YaHei UI",sans-serif; opacity:.8; letter-spacing:0;
 }
-.card.weekly-only .battery-metric { display:none; }
-.card.weekly-only .metrics { justify-content:center; }
+.card.weekly-only:not(.grok) .battery-metric { display:none; }
+.card.weekly-only:not(.grok) .metrics { justify-content:center; }
 .card.weekly-only .face::after { content:"周额度"; font-size:17px; }
 .card-head h3 { white-space:nowrap; }
 .card-head .product-icon { flex:none; }
