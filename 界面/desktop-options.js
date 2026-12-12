@@ -24,9 +24,21 @@
         function refresh(){
             save.hidden=matches.checked===config.matches && network.checked===config.network && lan.checked===config.lan;
             box.querySelector('#lanGuide').textContent=lan.checked ?
-                (config.lan?(config.url || '连接未成功，请检查局域网和端口'):'保存后显示访问地址')+'\n同一子网免密，仅限可信网络。':'';
+                (config.lan?(config.url || tr('连接未成功，请检查局域网和端口','Check your network and port.')):tr('保存后显示访问地址','Save to see the address.'))+tr('\n同一子网免密，仅限可信网络。','\nNo password on this subnet. Trusted networks only.'):'';
             update.disabled=!save.hidden || busy;
         }
+        var updateText='';
+        function showUpdate(){
+            var messages={
+                '正在检查 GitHub…':'Checking GitHub…','已是最新版本':'Up to date','正在下载并校验…':'Downloading and verifying…',
+                '无法访问公开发布页，请稍后再试。':'Release page unavailable. Try again later.',
+                '连接超时，请稍后再试。':'Connection timed out. Try again later.',
+                '更新包校验失败，已取消。':'Verification failed. Update canceled.',
+                '更新失败，请检查目录权限或手动下载。':'Update failed. Check folder permissions or download manually.'
+            };
+            state.textContent=tr(updateText,messages[updateText] || updateText.replace(/^发现新版本 v/,'New version v'));
+        }
+        document.addEventListener('quota-language',function(){refresh();showUpdate();});
         refresh();
         box.onchange=refresh;
         save.onclick=function(){
@@ -36,12 +48,14 @@
             busy=true;
             update.disabled=true;
             save.disabled=true;
-            state.textContent='正在检查 GitHub…';
+            updateText='正在检查 GitHub…';
+            showUpdate();
             bridge.postMessage('checkUpdate');
         };
         bridge.addEventListener('message',function(e){
             if(e.data.type!=='updateStatus')return;
-            state.textContent=e.data.text;
+            updateText=e.data.text || '';
+            showUpdate();
             busy=!!e.data.busy;
             save.disabled=busy;
             update.disabled=busy || !save.hidden;

@@ -60,8 +60,9 @@ static class PortableUpdate
                 var asset=Find(json);
                 if(asset==null) {status("已是最新版本",false);return;}
                 status("发现新版本 v"+asset.version,false);
-                if(MessageBox.Show(owner,"从 GitHub 下载 v"+asset.version+" 并重启？可能包含测试版。会先备份原文件，保留本机设置。",
-                    "余量观测台更新",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                if(MessageBox.Show(owner,Program.Tr("从 GitHub 下载 v"+asset.version+" 并重启？可能包含测试版。会先备份原文件，保留本机设置。",
+                    "Download v"+asset.version+" from GitHub and restart? This may be a beta. Current files will be backed up and local settings kept."),
+                    Program.Tr("余量观测台更新","Quota Observatory update"),MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                 status("正在下载并校验…",true);
                 var data=await client.GetByteArrayAsync(asset.browser_download_url);
                 if(owner.IsDisposed)return;
@@ -85,7 +86,7 @@ static class PortableUpdate
 
     static readonly string[] Required={ProgramFile,"WebView2Loader.dll","Microsoft.Web.WebView2.Core.dll",
         "Microsoft.Web.WebView2.WinForms.dll","libzstd.dll","界面/index.html","界面/panel.js","界面/panel.css",
-        "界面/desktop-options.js","界面/device-battery.js","界面/mobile.html","界面/quota-display.js","LICENSE"};
+        "界面/language.js","界面/desktop-options.js","界面/device-battery.js","界面/mobile.html","界面/quota-display.js","LICENSE"};
 
     internal static void Apply(byte[] data,string digest,string root,Action restart) {
         using(var sha=SHA256.Create()) {

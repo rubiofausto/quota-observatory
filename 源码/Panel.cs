@@ -20,6 +20,9 @@ using System;
 internal static class Program
 {
 	public const string Title = "余量观测台";
+	public const string EnglishTitle = "Quota Observatory";
+	public static bool English;
+	public static string Tr(string zh, string en) { return English ? en : zh; }
 
 	public const string ProfileName = "QuotaPanel";
 
@@ -62,7 +65,8 @@ internal static class Program
 		IntPtr intPtr = IntPtr.Zero;
 		for (int i = 0; i < 5; i++)
 		{
-			intPtr = FindWindow(null, "余量观测台");
+			intPtr = FindWindow(null, Title);
+			if (intPtr == IntPtr.Zero) intPtr = FindWindow(null, EnglishTitle);
 			if (intPtr != IntPtr.Zero)
 			{
 				break;
@@ -508,7 +512,7 @@ internal sealed class PanelWindow : Form
 				core.Settings.IsZoomControlEnabled = false;
 				string uiDir = Path.Combine(Application.StartupPath, "界面");
 				long uiVer = 0L;
-				string[] array = new string[8] { "index.html", "panel.css", "panel.js", "quota-display.js", "match-schedule.css", "match-schedule.js", "device-battery.css", "device-battery.js" };
+				string[] array = new string[] { "index.html", "language.js", "panel.css", "panel.js", "quota-display.js", "match-schedule.css", "match-schedule.js", "device-battery.css", "device-battery.js" };
 				foreach (string path in array)
 				{
 					string path2 = Path.Combine(uiDir, path);
@@ -551,12 +555,18 @@ internal sealed class PanelWindow : Form
 						}
 						catch (Exception)
 						{
-							MessageBox.Show(this, "无法保存设置或重启，请检查本机目录权限。", Text);
+							MessageBox.Show(this, Program.Tr("无法保存设置或重启，请检查本机目录权限。", "Could not save settings or restart. Check folder permissions."), Text);
 						}
 						return;
 					}
 					switch (command)
 					{
+					case "language:en":
+					case "language:zh":
+						Program.English = command == "language:en";
+						Text = Program.Tr(Program.Title, Program.EnglishTitle);
+						if (matchTray != null) matchTray.Text = Text;
+						break;
 					case "checkUpdate":
 						if (updating) break;
 						updating = true;
@@ -641,7 +651,7 @@ internal sealed class PanelWindow : Form
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show("看板启动失败：" + ex.Message, Text);
+				MessageBox.Show(Program.Tr("看板启动失败：", "Dashboard failed to start: ") + ex.Message, Text);
 				Close();
 			}
 		};
@@ -811,11 +821,11 @@ internal sealed class PanelWindow : Form
 			matchTray = new NotifyIcon
 			{
 				Icon = base.Icon,
-				Text = "余量观测台",
+				Text = this.Text,
 				Visible = true
 			};
 		}
-		matchTray.ShowBalloonTip(6500, MatchNotice.Heading(item, tuple.Item2), item.First + " vs " + item.Second + "\n" + MatchNotice.Detail(item, tuple.Item2), ToolTipIcon.Info);
+		matchTray.ShowBalloonTip(6500, MatchNotice.Heading(item, tuple.Item2), MatchNotice.NameForDisplay(item.First) + " vs " + MatchNotice.NameForDisplay(item.Second) + "\n" + MatchNotice.Detail(item, tuple.Item2), ToolTipIcon.Info);
 		lastWindowsMatchNotice.Restart();
 		if (flag)
 		{

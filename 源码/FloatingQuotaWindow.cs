@@ -101,7 +101,8 @@ sealed class FloatingQuotaWindow : Form
         remaining=value;
         ClearForeground();
         BackColor=palette.Body;
-        AccessibleName=palette.Name+(value.HasValue?"，5 小时剩余 "+DisplayValue(value.Value)+"%":"，5 小时额度暂无数据");
+        AccessibleName=palette.Name+(value.HasValue?Program.Tr("，5 小时剩余 ",", 5h left: ")+DisplayValue(value.Value)+"%":
+            Program.Tr("，5 小时额度暂无数据",", 5h quota unavailable"));
         if(palette.Glass==null) {
             var path=Path.Combine(Application.StartupPath,"界面","orbs",id+"-glass.png");
             try { using(var image=Image.FromFile(path))palette.Glass=new Bitmap(image); }

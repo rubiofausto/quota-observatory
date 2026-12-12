@@ -78,7 +78,8 @@ sealed class LanPreview : IDisposable
             }
         }
         var v="?v="+tabletRevision;
-        var tabletHtml=html.Replace("<script defer src=\"desktop-exit.js\"></script>","");
+        var tabletHtml=html.Replace("<script defer src=\"desktop-exit.js\"></script>","")
+            .Replace("<script defer src=\"language.js\"></script>","");
         tabletHtml=Regex.Replace(tabletHtml,
             @"(?<attr>\b(?:href|src)="")(?<path>(?!https?:|data:|//)[^""?]+\.(?:css|js))(?:\?[^""]*)?(?<end>"")",
             "${attr}${path}"+v+"${end}",

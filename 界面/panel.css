@@ -561,3 +561,11 @@ html[data-theme="brutal"], [data-theme="brutal"] body, [data-theme="brutal"] mai
 @media (hover:none) { .estimate-icon:focus { outline:none; } }
 b > .estimate-icon { width:1em; height:1em; margin-right:.3em; vertical-align:-.12em; }
 .card-foot b > .estimate-icon { width:.66em; height:.66em; margin-right:.22em; vertical-align:.04em; }
+
+#languageToggle { padding: 0; font: 600 15px/1 "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+html:lang(en) .card.weekly-only .face::after { content: "Weekly"; }
+html:lang(en) .card-head .chip { font-size: 19px; max-width: 184px; overflow: hidden; text-overflow: ellipsis; }
+html:lang(en) .check-top .safe { padding: 7px 9px; }
+html:lang(en)[data-theme="brutal"] .card-head .chip { font-size: 17px; }
+html:lang(en) .origin { flex-wrap: nowrap; }
+html:lang(en) .country { white-space: nowrap; }

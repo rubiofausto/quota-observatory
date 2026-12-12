@@ -1,3 +1,6 @@
+var english=false;
+function tr(zh,en) { return english?en:zh; }
+
 var QuotaDisplay = (function () {
     function finite(n) { return typeof n === 'number' && isFinite(n); }
     function secondsToReset(win,now) {
@@ -24,28 +27,30 @@ var QuotaDisplay = (function () {
         var seconds=estimate===null?secondsToReset(win,now):estimate-now/1000;
         if(seconds===null) {
             if(!cached && win && win.estimatedResetsAt===undefined && win.windowDurationMins===300 && win.usedPercent===0)
-                return compact?'5h':'5 小时';
+                return compact?'5h':tr('5 小时','5h');
             return '—';
         }
-        if(seconds<=0)return win.windowDurationMins===300?'已重置':'待更新';
-        var prefix=cached && estimate===null?'约 ':'';
-        if(seconds<60)return prefix+(compact?'<1m':'不到 1 分钟');
+        if(seconds<=0)return win.windowDurationMins===300?tr('已重置','Reset'):tr('待更新','Pending');
+        var prefix=cached && estimate===null?tr('约 ','~'):'';
+        if(seconds<60)return prefix+(compact?'<1m':tr('不到 1 分钟','<1m'));
         var minutes=Math.ceil(seconds/60), hours=Math.floor(minutes/60);
         if(compact)return prefix+(hours?hours+'h':'')+(minutes%60 || !hours?minutes%60+'m':'');
+        if(english)return prefix+(hours?hours+'h ':'')+(minutes%60)+'m';
         return prefix+(hours?hours+' 小时 ':'')+(minutes%60)+' 分钟';
     }
     function snapshotCountdown(win,now,compact) {
         if(secondsToReset(win,now)!==null)return shortCountdown(win,false,now,compact);
         if(win && win.usedPercent===0 && (win.windowDurationMins==null || win.windowDurationMins===300))
-            return '未开始';
-        return '未知';
+            return tr('未开始','Not yet');
+        return tr('未知','Unknown');
     }
     function longCountdown(win,cached,now) {
         var estimate=estimatedReset(win,now);
         var seconds=estimate===null?secondsToReset(win,now):estimate-now/1000;
         if(seconds===null)return win && win.resetLabel || '—';
-        if(seconds<=0)return '待更新';
+        if(seconds<=0)return tr('待更新','Pending');
         var hours=Math.floor(seconds/3600),days=Math.floor(hours/24);
+        if(english)return (cached && estimate===null?'~':'')+(days?days+'d ':'')+(hours?(hours%24)+'h':Math.ceil(seconds/60)+'m');
         var time=hours?(hours%24)+'小时':Math.ceil(seconds/60)+'分钟';
         return (cached && estimate===null?'约 ':'')+(days?days+'天':'')+time;
     }
@@ -58,7 +63,6 @@ var QuotaDisplay = (function () {
     function showTip() {
         if(!tip) {
             tip=document.createElement('div');
-            tip.textContent='预估';
             tip.setAttribute('role','tooltip');
             tip.style.cssText='position:fixed;z-index:9999;pointer-events:none;padding:5px 10px;border-radius:5px;background:#283940;color:white;font:14px/1.35 "Microsoft YaHei UI",sans-serif';
             document.body.appendChild(tip);
@@ -66,6 +70,7 @@ var QuotaDisplay = (function () {
             document.addEventListener('keydown',function(e){if(e.key==='Escape')hideTip();});
         }
         clearTimeout(hideTimer);
+        tip.textContent=tr('预估','Estimated');
         activeIcon=this;
         var box=this.getBoundingClientRect();
         tip.hidden=false;
@@ -77,7 +82,7 @@ var QuotaDisplay = (function () {
         icon.setAttribute('viewBox','0 0 20 20');
         icon.setAttribute('class','estimate-icon');
         icon.setAttribute('role','button');
-        icon.setAttribute('aria-label','预估');
+        icon.setAttribute('aria-label',tr('预估','Estimated'));
         icon.setAttribute('tabindex','0');
         icon.setAttribute('title','');
         icon.innerHTML='<circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10 5.7v5.2M10 14v.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
@@ -92,7 +97,11 @@ var QuotaDisplay = (function () {
     function setCountdown(node,label,win,now) {
         var marked=estimatedReset(win,now)!==null || awaitingReading(win,now);
         var icon=node.estimateIcon, dial=node.ownerSVGElement;
-        if(node.textContent===label && !!icon===marked)return;
+        if(node.textContent===label && !!icon===marked){
+            if(icon && icon.getAttribute && icon.getAttribute('aria-label')!==tr('预估','Estimated'))
+                icon.setAttribute('aria-label',tr('预估','Estimated'));
+            return;
+        }
         if(icon && icon===activeIcon)hideTip();
         if(icon && dial)dial.removeChild(icon);
         node.textContent=label;
@@ -116,7 +125,7 @@ var QuotaDisplay = (function () {
         var d=new Date(at);
         if(!at || isNaN(d.getTime()))return '';
         function pad(x){return ('0'+x).slice(-2);}
-        return '上次 '+(d.toDateString()===new Date(now).toDateString()?pad(d.getHours())+':'+pad(d.getMinutes()):(d.getMonth()+1)+'/'+d.getDate());
+        return tr('上次 ','Last ')+(d.toDateString()===new Date(now).toDateString()?pad(d.getHours())+':'+pad(d.getMinutes()):(d.getMonth()+1)+'/'+d.getDate());
     }
     function readings(data,now) {
         var week=remaining(data.secondary,data.cached,now);
@@ -124,15 +133,17 @@ var QuotaDisplay = (function () {
         return {dial:dial===null?null:Math.round(dial),week:week===null?null:Math.round(week)};
     }
     function status(data) {
-        if(data.state==='offline')return '电脑离线';
+        if(data.state==='offline')return tr('电脑离线','PC offline');
         if(data.cached) {
-            if(data.state==='waiting')return '未连接 · 缓存';
-            if(data.state==='error')return '读取失败 · 缓存';
-            return '上次记录 · 缓存';
+            if(data.state==='waiting')return tr('未连接 · 缓存','Off · Cached');
+            if(data.state==='error')return tr('读取失败 · 缓存','Error · Cached');
+            return tr('上次记录 · 缓存','Last · Cached');
         }
-        var plan=data.planType?data.planType.toUpperCase()+' · ':'';
-        var states={syncing:'同步中',signedOut:'未连接',waiting:'未连接',error:'读取失败',openUsage:'请打开用量页',snapshot:plan+'待更新'};
-        return states[data.state] || (data.ok || data.state==='ready'?plan+'已连接':'待更新');
+        var name=data.planType?data.planType.toUpperCase():'';
+        if(english)name=name.replace(/^GOOGLE AI /,'').replace(/^SUPERGROK HEAVY$/,'HEAVY');
+        var plan=name?name+' · ':'';
+        var states={syncing:tr('同步中','Syncing'),signedOut:tr('未连接','Offline'),waiting:tr('未连接','Offline'),error:tr('读取失败','Read error'),openUsage:tr('请打开用量页','Open Usage'),snapshot:plan+tr('待更新','Pending')};
+        return states[data.state] || (data.ok || data.state==='ready'?plan+tr('已连接',name.length>5?'✓':name?'Online':'Connected'):tr('待更新','Pending'));
     }
     function cloneRow(source,prefix) {
         var row=source.cloneNode(true);
@@ -145,7 +156,7 @@ var QuotaDisplay = (function () {
         if(data.weeklyOnly)return longCountdown(data.secondary,false,now);
         var win=data.primary;
         if(estimatedReset(win,now)!==null)return shortCountdown(win,false,now,true);
-        if(win && win.estimatedResetsAt!==undefined && secondsToReset(win,now)===null)return '未知';
+        if(win && win.estimatedResetsAt!==undefined && secondsToReset(win,now)===null)return tr('未知','Unknown');
         return snapshotCountdown(win,now,compact);
     }
     return {setCountdown:setCountdown,readings:readings,status:status,recordTime:recordTime,cloneRow:cloneRow,backupReset:backupReset,remaining:remaining,shortRemaining:shortRemaining,shortCountdown:shortCountdown,

@@ -13,7 +13,7 @@ function resetTime(win, now, estimated){
     var reset=win && (win.resetsAt || estimated);
     if(!reset)return '—';
     var d=new Date(reset*1000);
-    return (d.toDateString()===new Date(now).toDateString()?'今天':(d.getMonth()+1)+'/'+d.getDate())+' '+localTime(d);
+    return (d.toDateString()===new Date(now).toDateString()?tr('今天','Today'):(d.getMonth()+1)+'/'+d.getDate())+' '+localTime(d);
 }
 var latest, latestClaude, latestAntigravity, latestGrok;
 function cardPart(prefix, name) {
@@ -28,14 +28,14 @@ function cardCountdown(prefix, data, now, gauge) {
     var shortLabel=QuotaDisplay.shortCountdown(primary,cached,now);
     var shortEstimate=QuotaDisplay.estimatedReset(primary,now);
     var longEstimate=QuotaDisplay.estimatedReset(secondary,now);
-    var soonTitle=(cached || shortEstimate?'预计重置时间：':'重置时间：')+resetTime(primary,now,shortEstimate);
-    var laterTitle=(cached || longEstimate?'长周期预计重置时间：':'长周期重置时间：')+resetTime(secondary,now,longEstimate);
+    var soonTitle=(cached || shortEstimate?tr('预计重置时间：','Estimated reset: '):tr('重置时间：','Reset: '))+resetTime(primary,now,shortEstimate);
+    var laterTitle=(cached || longEstimate?tr('长周期预计重置时间：','Estimated weekly reset: '):tr('长周期重置时间：','Weekly reset: '))+resetTime(secondary,now,longEstimate);
     var label=cardPart(prefix,'shortLabel');
     if(data && data.weeklyOnly){
         shortLabel=longLabel;
         soonTitle=laterTitle;
     }
-    var caption=data && data.weeklyOnly?'周额度重置':'重置';
+    var caption=data && data.weeklyOnly?tr('周额度重置','Weekly reset'):tr('重置','Resets in');
     if (label.textContent !== caption) label.textContent=caption;
     QuotaDisplay.setCountdown(later,longLabel,secondary,now);
     if (later.title !== laterTitle) later.title=laterTitle;
@@ -48,7 +48,7 @@ function updateCountdown(now) {
     if (latestGrok) cardCountdown('grok',latestGrok,now,gauges[3]);
     if(accountViews)updateAccountSnapshot(now);
 }
-function clock(){updateCountdown(Date.now());if(latestClaude)updateClaude();var d=new Date();el('clock').textContent=localTime(d);el('date').textContent=(d.getMonth()+1)+' 月 '+d.getDate()+' 日';}
+function clock(){updateCountdown(Date.now());if(latestClaude)updateClaude();var d=new Date();el('clock').textContent=localTime(d);el('date').textContent=english?d.toLocaleDateString('en-US',{month:'short',day:'numeric'}):(d.getMonth()+1)+' 月 '+d.getDate()+' 日';}
 function scale(){document.documentElement.style.setProperty('--scale',Math.min(innerWidth/1024,innerHeight/768));}
 if (!lanPanel) {scale();addEventListener('resize',scale);}
 clock();setInterval(clock,1000);
@@ -215,7 +215,7 @@ if (!lanPanel) window.addEventListener('wheel',function(e){
     wheelLocked=true; setTimeout(function(){wheelLocked=false},600);
 },{passive:false});
 function finiteNumber(n){return typeof n === 'number' && isFinite(n);}
-function period(w,fallback){var m=w && w.windowDurationMins;if(!m)return fallback;if(m===10080)return '每周';return m%60===0?(m/60)+' 小时':m+' 分钟'}
+function period(w,fallback){var m=w && w.windowDurationMins;if(!m)return fallback;if(m===10080)return tr('每周','Weekly');return m%60===0?(m/60)+tr(' 小时','h'):m+tr(' 分钟','m')}
 var accountViews={}, aliases={}, legacyAccounts=[];
 if (!lanPanel) try {
     var config=window.quotaOptions && window.quotaOptions.aliases;
@@ -233,6 +233,9 @@ function accountName(account) {
     var legacy=legacyAccounts.find(function(a){return a.key===account.key;});
     return aliases[account.key] || account.accountName || (legacy && legacy.name) || '账号';
 }
+function accountLabel(name,key) {
+    return english && !aliases[key] && /^账号( \d+)?$/.test(name)?name.replace('账号','Account'):name;
+}
 function showAccounts(data,prefix) {
     prefix=prefix || '';
     var owner=data.accountKey || '', view=accountViews[prefix];
@@ -243,6 +246,8 @@ function showAccounts(data,prefix) {
     view.others=owner ? data.backupAccounts || [] : [];
     view.snapshot=lanPanel?data.snapshot:null;
     var name=lanPanel?data.displayName || '':owner?accountName({key:owner,accountName:data.accountName}):'';
+    view.displayName=name;
+    if(!lanPanel)name=accountLabel(name,owner);
     var alias=cardPart(prefix,'accountAlias');
     alias.textContent=name;
     alias.title=name;
@@ -258,13 +263,14 @@ function updateAccountSnapshot(now) {
                 snapshot={name:accountName(other),at:other.at,primary:other.primary,secondary:other.secondary,weeklyOnly:other.weeklyOnly};
             }
             if(view.owner && webview){
-                var message='phoneAlias:'+view.owner+':'+JSON.stringify({agent:prefix || 'codex',displayName:cardPart(prefix,'accountAlias').textContent,snapshot:snapshot});
+                var message='phoneAlias:'+view.owner+':'+JSON.stringify({agent:prefix || 'codex',displayName:view.displayName,snapshot:snapshot});
                 if(message!==view.message){
                     webview.postMessage(message);
                     view.message=message;
                 }
             }
         }
+        if(snapshot && !lanPanel)snapshot.name=accountLabel(snapshot.name,key);
         if(!snapshot)finishSnapshotFlip(view);
         else if(view.shown && view.shown!==key)flipSnapshotPage(prefix,view);
         view.shown=key;
@@ -297,12 +303,12 @@ function flipSnapshotPage(prefix,view) {
 }
 function weeklyResetTooltip(win, now) {
     var reset = win && win.resetsAt;
-    if (!finiteNumber(reset) || reset <= 0) return '周额度重置时间未知';
+    if (!finiteNumber(reset) || reset <= 0) return tr('周额度重置时间未知','Weekly reset time unknown');
     var seconds = reset - now / 1000;
-    if (seconds <= 0) return '周额度重置待更新';
+    if (seconds <= 0) return tr('周额度重置待更新','Weekly reset pending');
     var hours = Math.floor(seconds / 3600);
-    var countdown = hours ? Math.floor(hours / 24) + '天' + (hours % 24) + '小时' : '不到 1 小时';
-    return '还有 ' + countdown + ' 周额度重置';
+    var countdown = hours ? Math.floor(hours / 24) + tr('天','d ') + (hours % 24) + tr('小时','h') : tr('不到 1 小时','<1h');
+    return tr('还有 ' + countdown + ' 周额度重置','Weekly reset in '+countdown);
 }
 function showSnapshot(other, now, prefix) {
     var panel = cardPart(prefix,'otherAccount');
@@ -312,13 +318,13 @@ function showSnapshot(other, now, prefix) {
         QuotaDisplay.setCountdown(cardPart(prefix,'snapshotReset'),'',null,now);
         return;
     }
-    var name = other.name || '副账号', label = cardPart(prefix,'snapshotName');
+    var name = other.name || tr('副账号','Backup'), label = cardPart(prefix,'snapshotName');
     if (label.textContent !== name) label.textContent = name;
     var stamp=QuotaDisplay.recordTime(other.at,now);
     if(label.title!==stamp)label.title=stamp;
     if(label.setAttribute)label.setAttribute('data-seen',stamp);
     var tip = weeklyResetTooltip(other.secondary, now);
-    if(QuotaDisplay.estimatedReset(other.secondary,now)!==null)tip='周额度预计 '+QuotaDisplay.longCountdown(other.secondary,false,now)+'后重置';
+    if(QuotaDisplay.estimatedReset(other.secondary,now)!==null)tip=tr('周额度预计 ','Estimated weekly reset in ')+QuotaDisplay.longCountdown(other.secondary,false,now)+tr('后重置','');
     if (panel.title !== tip) panel.title = tip;
 }
 function updateSnapshot(snapshot, now, prefix) {
@@ -330,7 +336,7 @@ function updateSnapshot(snapshot, now, prefix) {
         var label = value === null ? '—' : Math.round(value)+'%';
         var battery = cardPart(prefix,id);
         if (battery.parentElement) battery.parentElement.hidden = i===0 && !!snapshot.weeklyOnly;
-        var description = period(win, i === 0 ? '短期' : '长期')+'剩余 '+label;
+        var description = period(win, i === 0 ? tr('短期','Short term') : tr('长期','Long term'))+tr('剩余 ',' left: ')+label;
         if (battery.getAttribute('aria-label') !== description) battery.setAttribute('aria-label',description);
         var fill = battery.firstElementChild;
         if (fill.textContent !== label) {
@@ -350,8 +356,8 @@ function updateSnapshot(snapshot, now, prefix) {
 function showResetCards(value, holder, expiries) {
     holder = holder || el('resetCards');
     var known = typeof value === 'number' && isFinite(value) && Math.floor(value) === value && value >= 0;
-    var title = known ? '可用重置卡：'+value+' 张' : '重置卡数量未返回';
-    if (expiries && expiries.length) title += '\n到期 '+expiries.map(function(at){return new Date(at*1000).toLocaleString('zh-CN');}).join('、');
+    var title = known ? tr('可用重置卡：','Reset cards: ')+value+tr(' 张','') : tr('重置卡数量未返回','Reset card count unavailable');
+    if (expiries && expiries.length) title += tr('\n到期 ','\nExpires: ')+expiries.map(function(at){return new Date(at*1000).toLocaleString(tr('zh-CN','en-US'));}).join(tr('、',', '));
     if (holder.title === title) return;
     holder.title = title;
     holder.setAttribute('aria-label',holder.title);
@@ -379,20 +385,22 @@ function renderQuotaCard(data, prefix, gauge, color) {
     showAccounts(data,prefix);
     if(gauge.closest) {
         gauge.closest('.card').classList.toggle('weekly-only',!!data.weeklyOnly);
-        gauge.closest('.dial').title=period(data.weeklyOnly?data.secondary:data.primary,'当前周期')+'剩余';
+        gauge.closest('.dial').title=period(data.weeklyOnly?data.secondary:data.primary,tr('当前周期','Current period'))+tr('剩余',' left');
     }
     var now=Date.now();
     renderQuotaReadings(data,prefix,gauge,color,now);
     var status=cardPart(prefix,'status');
     status.textContent=QuotaDisplay.status(data);
-    status.title=data.at?(data.cached?'上次记录':'读取于')+' '+new Date(data.at).toLocaleString('zh-CN'):status.textContent;
+    status.title=data.at?(data.cached?tr('上次记录','Last seen'):tr('读取于','Read at'))+' '+new Date(data.at).toLocaleString(tr('zh-CN','en-US')):status.textContent;
+    if(english && data.planType && (data.ok || data.state==='ready' || data.state==='snapshot') && !data.cached && data.at)
+        status.title=data.planType.toUpperCase()+' · '+(data.state==='snapshot'?'Pending':'Connected')+' · '+status.title;
     cardCountdown(prefix,data,now);
     updateAccountSnapshot(now);
 }
 function render(data) {
     latest=data;
     showResetCards(data.resetCardCount);
-    el('longMetric').title=period(data.secondary,'长周期')+'剩余';
+    el('longMetric').title=period(data.secondary,tr('长周期','Long term'))+tr('剩余',' left');
     renderQuotaCard(data,'',gauges[0],'#7eeaff');
     updateCountdown(Date.now());
 }
@@ -423,33 +431,43 @@ function renderAntigravity(data) {
     latestAntigravity=data;
     renderQuotaCard(data,'antigravity',gauges[2],'#fbbc05');
 }
+function checkState(state) {
+    if(!english)return state;
+    return {'可能泄露':'Possible leak','未检测到泄露':'No leak detected','检测中':'Checking','未检测到':'None','未确认':'Unknown',
+        '检测失败':'Failed','未知':'Unknown','不支持':'Unsupported','未开启':'Off','已禁用':'Disabled'}[state] || state;
+}
 function showCheck(id, check, hasExit, pending) {
     var badge = el(id + 'State');
     var name = id === 'dns' ? 'DNS' : 'WebRTC';
     check = check || {};
-    var label = pending ? '检测中' : '未取得结果';
+    var label = pending ? tr('检测中','…') : tr('未取得结果','N/A');
     var tone = '';
     var dnsInChina = mainlandWarning && id === 'dns' && (/^cn$/i.test(check.regionCode) || check.note === '中国DNS');
     if (id === 'dns' && (dnsInChina || check.state === '可能泄露')) {
-        label = '⚠ DNS 不安全';
+        label = tr('⚠ DNS 不安全','⚠ DNS risk');
         tone = 'danger';
     } else if (check.state === '可能泄露') {
-        label = '⚠ ' + name + ' 可能泄露';
+        label = '⚠ ' + name + tr(' 可能泄露',' risk');
         tone = 'warning';
     } else if (check.state === '未检测到泄露' && hasExit && (id !== 'dns' || check.ip && check.regionCode)) {
-        label = '✓ ' + name + ' 安全';
+        label = '✓ ' + name + tr(' 安全',' safe');
         tone = 'clear';
     } else if (check.state) {
-        label = check.state === '未检测到泄露' ? '出口未确认' : check.state;
+        label = check.state === '未检测到泄露' ? tr('出口未确认','N/A') : checkState(check.state);
     }
-    badge.textContent = tone ? label : name + ' ' + label;
-    badge.title = dnsInChina ? '检测到中国大陆 DNS ' + (check.ip || '') :
-        (id === 'dns' ? 'DNS' : 'WebRTC UDP') + ' ' + (tone ? check.state : label);
+    var brief=english && !tone?({Unknown:'?',Checking:'…',Failed:'Error',Disabled:'Off',Unsupported:'N/A'}[label] || label):label;
+    badge.textContent = tone ? label : name + ' ' + brief;
+    badge.title = dnsInChina ? tr('检测到中国大陆 DNS ','Mainland China DNS detected: ') + (check.ip || '') :
+        (id === 'dns' ? 'DNS' : 'WebRTC UDP') + ' ' + (tone ? checkState(check.state) : label);
     badge.dataset.tone = tone;
 }
-var purityBands = [[15,'#166534','极度纯净'],[25,'#22c55e','纯净'],[40,'#84cc16','中性'],
-    [50,'#eab308','轻度风险'],[70,'#f97316','中度风险'],[100,'#dc2626','极度风险']];
-var environmentBands = [[30,'#52a447','低风险'],[60,'#dfa143','中等风险'],[100,'#d94343','高风险']];
+function purityBands() {
+    return [[15,'#166534',tr('极度纯净','Very clean')],[25,'#22c55e',tr('纯净','Clean')],[40,'#84cc16',tr('中性','Neutral')],
+    [50,'#eab308',tr('轻度风险','Low risk')],[70,'#f97316',tr('中度风险','Moderate risk')],[100,'#dc2626',tr('极度风险','Extreme risk')]];
+}
+function environmentBands() {
+    return [[30,'#52a447',tr('低风险','Low risk')],[60,'#dfa143',tr('中等风险','Medium risk')],[100,'#d94343',tr('高风险','High risk')]];
+}
 function mixHex(a, weight, b) {
     var r1=parseInt(a.slice(1,3),16), g1=parseInt(a.slice(3,5),16), b1=parseInt(a.slice(5,7),16);
     var r2=parseInt(b.slice(1,3),16), g2=parseInt(b.slice(3,5),16), b2=parseInt(b.slice(5,7),16);
@@ -508,12 +526,14 @@ function showNetworkScore(id, score, unit, bands, unavailable) {
     badge.title = badge.dataset.label + ' · ' + (band ? display + ' · ' + band[2] : unavailable);
     badge.setAttribute('aria-label',badge.title);
 }
+var latestNetwork, latestScores, latestForecast;
 function renderNetworkScores(message) {
+    latestScores=message;
     if (el('networkScores').hidden) return;
-    var unavailable = message.state === 'checking' ? '检测中' : message.state === 'offline' ? '电脑离线' : '暂未取得评分';
-    var purityUnavailable = {noExit:'出口 IP 未确认',differentExit:'IPPure 与左侧出口 IP 不同'}[message.purityState] || unavailable;
-    showNetworkScore('purityScore',message.purity,'%',purityBands,purityUnavailable);
-    showNetworkScore('environmentScore',message.environment,'/100',environmentBands,unavailable);
+    var unavailable = message.state === 'checking' ? tr('检测中','…') : message.state === 'offline' ? tr('电脑离线','PC offline') : tr('暂未取得评分','Score unavailable');
+    var purityUnavailable = {noExit:tr('出口 IP 未确认','Exit IP unverified'),differentExit:tr('IPPure 与左侧出口 IP 不同','IPPure detected a different IP')}[message.purityState] || unavailable;
+    showNetworkScore('purityScore',message.purity,'%',purityBands(),purityUnavailable);
+    showNetworkScore('environmentScore',message.environment,'/100',environmentBands(),unavailable);
 }
 var observedExit = '';
 var networkRevision = 0;
@@ -524,7 +544,7 @@ function showConnection(state) {
     if (!navigator.onLine) state = 'offline';
     var icon = el('networkIcon');
     icon.dataset.state = state;
-    icon.title = {checking:'正在确认网络连接', online:'网络已连接', uncertain:'暂时无法确认外网连接', offline:'网络已断开'}[state];
+    icon.title = {checking:tr('正在确认网络连接','Checking connection'), online:tr('网络已连接','Connected'), uncertain:tr('暂时无法确认外网连接','Cannot verify internet access'), offline:tr('网络已断开','Offline')}[state];
     icon.setAttribute('aria-label',icon.title);
 }
 function renderNetwork(message) {
@@ -536,20 +556,28 @@ function renderNetwork(message) {
     networkRevision++;
     if (r.ip) observedExit = r.ip.toLowerCase();
     if (!pending) showConnection(message.state === 'offline' ? 'offline' : r.ip ? 'online' : 'uncertain');
+    latestNetwork=message;
+    paintNetwork(r,pending,message.state);
+}
+function paintNetwork(r,pending,state) {
     var country = r.country || '';
-    if (typeof Intl !== 'undefined' && Intl.DisplayNames && /^[a-z]{2}$/i.test(r.regionCode || '')) {
+    if (english && /^[a-z]{2}$/i.test(r.regionCode || '')) {
+        country=r.regionCode.toUpperCase();
+    } else if (english && /^(US|美国|United States( of America)?)$/i.test(country)) {
+        country='US';
+    } else if (typeof Intl !== 'undefined' && Intl.DisplayNames && /^[a-z]{2}$/i.test(r.regionCode || '')) {
         country = new Intl.DisplayNames('zh-CN',{type:'region'}).of(r.regionCode.toUpperCase());
     }
     var mainland = mainlandWarning && r.ip && /^(CN|China|Mainland China|中国|中国大陆)$/i.test(r.regionCode || country);
     var origin = el('country').parentElement;
     if (pending && origin.classList.contains('mainland')) {
-        el('geo').textContent = '上次检测为中国大陆出口，正在复查…';
+        el('geo').textContent = tr('上次检测为中国大陆出口，正在复查…','Rechecking mainland China exit…');
     } else {
         origin.classList.toggle('mainland', !!mainland);
-        el('country').textContent = mainland ? '⚠ 中国大陆出口' : country;
+        el('country').textContent = mainland ? tr('⚠ 中国大陆出口','⚠ CN') : country;
         el('address').textContent = r.ip || '—';
         el('address').classList.toggle('ipv6', (r.ip || '').indexOf(':') !== -1);
-        el('geo').textContent = r.geo || (pending ? '等待 Net.Coffee' : message.state === 'offline' ? '电脑离线' : '位置未返回');
+        el('geo').textContent = r.geo || (pending ? tr('等待 Net.Coffee','Waiting for Net.Coffee') : state === 'offline' ? tr('电脑离线','PC offline') : tr('位置未返回','Location unavailable'));
     }
     if (!lanPanel) el('geo').title = el('geo').textContent;
     showCheck('dns',r.dns,!!r.ip,pending);
@@ -577,8 +605,8 @@ var meteorPalettes={
 };
 function meteorPhrase(value) {
     if (value===null) return '';
-    if (value===0) return '歇一歇';
-    return value<=30?'稳稳骑':value<70?'匀速蹬':'站起来蹬';
+    if (value===0) return tr('歇一歇','Resting');
+    return value<=30?tr('稳稳骑','Easy'):value<70?tr('匀速蹬','Steady'):tr('站起来蹬','Sprint');
 }
 function meteorCadence(value) {
     if (!value) return 0;
@@ -809,6 +837,7 @@ function redrawMeteorForecasts() {
 }
 if (riderMotion.addListener) riderMotion.addListener(redrawMeteorForecasts);
 function renderResetForecast(data) {
+    latestForecast=data;
     var codexBadge=el('codexResetProbability');
     if (!codexBadge) return;
     if (!data.forecasts) {
@@ -832,15 +861,26 @@ function renderForecastBadge(badge, data, agent) {
     var label=value===null?'—':value+'%';
     badge.querySelector('b').textContent=label;
     badge.setAttribute('data-stale',value!==null && data.stale===true?'true':'false');
-    var description='未来 24 小时提前重置概率 '+(value===null?'暂无数据':label)+' · UsageReset';
-    if (agent==='grok') description+=' · Grok Build 预测';
-    if (value!==null && data.at) description+=' · 读取于 '+new Date(data.at).toLocaleString('zh-CN');
-    if (value!==null && data.stale) description+=' · 刷新失败，显示上次数据';
+    var description=tr('未来 24 小时提前重置概率 ','Early reset chance in 24h: ')+(value===null?tr('暂无数据','No data'):label)+' · UsageReset';
+    if (agent==='grok') description+=tr(' · Grok Build 预测',' · Grok Build forecast');
+    if (value!==null && data.at) description+=tr(' · 读取于 ',' · Read at ')+new Date(data.at).toLocaleString(tr('zh-CN','en-US'));
+    if (value!==null && data.stale) description+=tr(' · 刷新失败，显示上次数据',' · Refresh failed, showing cached data');
     badge.title=description;
     badge.setAttribute('aria-label',description);
     badge.hidden=false;
     badge.parentNode.classList.add('has-forecast');
     drawMeteorRail(badge.querySelector('.meteor-canvas'),value,agent);
+}
+function refreshLanguage() {
+    clock();
+    if(latest)render(latest);
+    if(latestClaude)renderClaude(latestClaude);
+    if(latestAntigravity)renderAntigravity(latestAntigravity);
+    if(latestGrok)renderGrok(latestGrok);
+    if(latestForecast)renderResetForecast(latestForecast);
+    if(latestNetwork)paintNetwork(latestNetwork.result || {}, latestNetwork.state==='checking', latestNetwork.state);
+    if(latestScores)renderNetworkScores(latestScores);
+    showConnection(el('networkIcon').dataset.state || 'checking');
 }
 if (webview) webview.addEventListener('message',function(e){
     if(e.data.type === 'network') renderNetwork(e.data);

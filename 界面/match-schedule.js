@@ -5,10 +5,16 @@
     var sportFilter='all';
     var followedOnly=false;
     var heroItems=[];
-    var weekdays=['周日','周一','周二','周三','周四','周五','周六'];
+    function matchName(value) {
+        var names=window.quotaOptions && window.quotaOptions.matchNames;
+        if(!english || !value)return value;
+        return names && Object.prototype.hasOwnProperty.call(names,value)?names[value]:
+            value.replace(' · 单局击杀',' · Kills').replace(/^局内 /,'In game ');
+    }
     function pad(value){return (value<10?'0':'')+value;}
 
     function formatBeijing(startsAt) {
+        var weekdays=english?['Sun','Mon','Tue','Wed','Thu','Fri','Sat']:['周日','周一','周二','周三','周四','周五','周六'];
         var beijing=new Date(startsAt+8*3600000);
         return {
             dayKey:beijing.getUTCFullYear()+'-'+pad(beijing.getUTCMonth()+1)+'-'+pad(beijing.getUTCDate()),
@@ -29,19 +35,20 @@
         var nameplate=document.createElement('span'), text=document.createElement('strong');
         var crest=document.createElement('span');
         nameplate.className='match-team-name';
+        name=matchName(name);
         text.textContent=name;
         if(marked) {
             var label=document.createElement('span');
             if(dota) {
                 label.className='match-badge match-cn';
                 label.textContent='CN';
-                label.setAttribute('aria-label','中国赛区');
-                label.title='中国战队';
+                label.setAttribute('aria-label',tr('中国赛区','China region'));
+                label.title=tr('中国战队','Chinese team');
             } else {
                 label.className='match-star';
                 label.textContent='★';
-                label.setAttribute('aria-label','关注球队');
-                label.title='已关注球队';
+                label.setAttribute('aria-label',tr('关注球队','Followed team'));
+                label.title=tr('已关注球队','Followed team');
             }
             if(isRight) {
                 nameplate.appendChild(text);
@@ -77,22 +84,22 @@
         var seconds=Math.max(0,Math.ceil(ms/1000));
         var days=Math.floor(seconds/86400), hours=Math.floor(seconds/3600)%24;
         var minutes=Math.floor(seconds/60)%60;
-        if(days)return days+'天 '+pad(hours)+'时 '+pad(minutes)+'分';
+        if(days)return days+tr('天 ','d ')+pad(hours)+tr('时 ','h ')+pad(minutes)+tr('分','m');
         return pad(hours)+':'+pad(minutes)+':'+pad(seconds%60);
     }
 
     function heroNote(match,dota,feedState) {
         var parts=[];
         if(dota) {
-            if(match.firstMarked && match.secondMarked)parts.push('中国德比对决');
-            else if(match.firstMarked || match.secondMarked)parts.push('中国战队出战');
-            else parts.push('Dota 2 焦点赛');
+            if(match.firstMarked && match.secondMarked)parts.push(tr('中国德比对决','China derby'));
+            else if(match.firstMarked || match.secondMarked)parts.push(tr('中国战队出战','Chinese team'));
+            else parts.push(tr('Dota 2 焦点赛','Featured Dota 2'));
         } else {
-            if(match.firstMarked && match.secondMarked)parts.push('双关注豪门对决');
-            else if(match.firstMarked || match.secondMarked)parts.push('关注球队出战');
-            else parts.push('焦点对决');
+            if(match.firstMarked && match.secondMarked)parts.push(tr('双关注豪门对决','Two followed teams'));
+            else if(match.firstMarked || match.secondMarked)parts.push(tr('关注球队出战','Followed team'));
+            else parts.push(tr('焦点对决','Featured match'));
         }
-        parts.push(feedState==='stale'?'赛程暂未更新':'即将开赛');
+        parts.push(feedState==='stale'?tr('赛程暂未更新','Schedule out of date'):tr('即将开赛','Up next'));
         return parts.join(' · ');
     }
 
@@ -102,18 +109,18 @@
         row.setAttribute('data-sport',dota?'dota':'football');
         var icon=dota?'⚔ ':'⚽ ';
         var t=formatBeijing(match.startsAt);
-        var clock=match.matchClock;
+        var clock=matchName(match.matchClock);
         if(dota && !clock && match.startsAt<=now) {
             var minutes=Math.max(1,Math.floor((now-match.startsAt)/60000));
-            clock='已进行 '+minutes+' 分钟';
+            clock=tr('已进行 ','Elapsed: ')+minutes+tr(' 分钟','m');
         }
-        var progress=feedState==='stale'?'数据暂未更新':(clock||'进行中');
-        var foot=(dota?'CN Dota 2 实况':'足球实况')+' · 开赛时间 '+t.clock;
+        var progress=feedState==='stale'?tr('数据暂未更新','Last result'):(clock||tr('进行中','Live'));
+        var foot=(dota?tr('CN Dota 2 实况','CN Dota 2'):tr('足球实况','Football'))+tr(' · 开赛时间 ',' · Start ')+t.clock;
         row.innerHTML=
             '<div class="match-card-meta">'+
                 '<span class="match-meta-left">'+
                     '<span class="match-live-dot" aria-hidden="true"><i></i></span>'+
-                    '<span class="match-live-word">进行中</span>'+
+                    '<span class="match-live-word">'+tr('进行中','Live')+'</span>'+
                     '<span class="match-meta-sep">·</span>'+
                     '<span class="match-league"></span>'+
                 '</span>'+
@@ -128,10 +135,10 @@
                 '<div class="match-side match-right"></div>'+
             '</div>'+
             '<div class="match-card-foot"></div>';
-        row.querySelector('.match-league').textContent=icon+match.competition;
+        row.querySelector('.match-league').textContent=icon+matchName(match.competition);
         row.querySelector('.match-progress').textContent=progress;
         row.querySelector('.match-score').textContent=match.score||'VS';
-        row.querySelector('.match-score-sub').textContent=dota?'LIVE':'进行中';
+        row.querySelector('.match-score-sub').textContent=dota?'LIVE':tr('进行中','Live');
         row.querySelector('.match-card-foot').textContent=foot;
         matchTeams(row,match,dota);
         return row;
@@ -148,7 +155,7 @@
         row.innerHTML=
             '<div class="match-card-meta">'+
                 '<span class="match-meta-left">'+
-                    '<span class="match-next-pill">即将开赛</span>'+
+                    '<span class="match-next-pill">'+tr('即将开赛','Up next')+'</span>'+
                     '<span class="match-league"></span>'+
                 '</span>'+
                 '<time class="match-next-kickoff"></time>'+
@@ -156,13 +163,13 @@
             '<div class="match-matchup">'+
                 '<div class="match-side match-left"></div>'+
                 '<div class="match-center match-center-next">'+
-                    '<span class="match-countdown-label">距开赛</span>'+
+                    '<span class="match-countdown-label">'+tr('距开赛','Starts in')+'</span>'+
                     '<strong role="timer" class="match-countdown"></strong>'+
                 '</div>'+
                 '<div class="match-side match-right"></div>'+
             '</div>'+
             '<div class="match-card-foot"></div>';
-        row.querySelector('.match-league').textContent=icon+match.competition;
+        row.querySelector('.match-league').textContent=icon+matchName(match.competition);
         var ko=row.querySelector('.match-next-kickoff');
         ko.dateTime=t.iso;
         ko.textContent=t.day+' · '+t.clock;
@@ -185,12 +192,12 @@
             '<div class="match-side match-right"></div>'+
             '<div class="match-row-sport"></div>';
         var pill=row.querySelector('.match-league-pill');
-        pill.textContent=match.competition;
-        pill.title=match.competition;
+        pill.textContent=matchName(match.competition);
+        pill.title=matchName(match.competition);
         var timeEl=row.querySelector('time');
         timeEl.dateTime=t.iso;
         timeEl.querySelector('strong').textContent=t.clock;
-        row.querySelector('.match-row-sport').textContent=dota?'Dota 2':'足球';
+        row.querySelector('.match-row-sport').textContent=dota?'Dota 2':tr('足球','Football');
         matchTeams(row,match,dota);
         return row;
     }
@@ -209,14 +216,14 @@
     function feedStatusNote(latestData) {
         var notes=[];
         if(sportFilter!=='dota') {
-            if(latestData.football.state==='loading')notes.push('足球赛程读取中…');
-            else if(latestData.football.state==='error')notes.push('足球赛程暂时无法读取');
-            else if(latestData.football.state==='stale')notes.push('足球上次更新 '+latestData.football.updated);
+            if(latestData.football.state==='loading')notes.push(tr('足球赛程读取中…','Loading football…'));
+            else if(latestData.football.state==='error')notes.push(tr('足球赛程暂时无法读取','Football unavailable'));
+            else if(latestData.football.state==='stale')notes.push(tr('足球上次更新 ','Football updated ')+latestData.football.updated);
         }
         if(sportFilter!=='football') {
-            if(latestData.dota.state==='loading')notes.push('Dota 2 赛程读取中…');
-            else if(latestData.dota.state==='error')notes.push('Dota 2 赛程暂时无法读取');
-            else if(latestData.dota.state==='stale')notes.push('Dota 2 上次更新 '+latestData.dota.updated);
+            if(latestData.dota.state==='loading')notes.push(tr('Dota 2 赛程读取中…','Loading Dota 2…'));
+            else if(latestData.dota.state==='error')notes.push(tr('Dota 2 赛程暂时无法读取','Dota 2 unavailable'));
+            else if(latestData.dota.state==='stale')notes.push(tr('Dota 2 上次更新 ','Dota 2 updated ')+latestData.dota.updated);
         }
         return notes.join(' · ');
     }
@@ -293,7 +300,7 @@
             head.innerHTML='<span class="match-day-pill"></span><span class="match-day-line" aria-hidden="true"></span>';
             head.querySelector('.match-day-pill').textContent=g.label;
             var ul=document.createElement('ul');
-            ul.setAttribute('aria-label',g.label+' 赛程');
+            ul.setAttribute('aria-label',g.label+tr(' 赛程',' schedule'));
             g.items.forEach(function(item){
                 ul.appendChild(scheduleRow(item.match,item.dota));
             });
@@ -304,7 +311,7 @@
 
         var note=feedStatusNote(latest);
         if(!liveList.childElementCount && !picked.length && !rest.length) {
-            statusEl.textContent=note||(followedOnly?'当前暂无已关注队伍的待开赛场次':'暂无待开赛场次');
+            statusEl.textContent=note||(followedOnly?tr('当前暂无已关注队伍的待开赛场次','No upcoming matches for followed teams'):tr('暂无待开赛场次','No upcoming matches'));
         } else {
             statusEl.textContent=note;
         }
@@ -401,6 +408,7 @@
             theme();
             new MutationObserver(theme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
         }
+        document.addEventListener('quota-language',render);
         window.setInterval(tick,1000);
         render();
         return {tab:tab,page:page};

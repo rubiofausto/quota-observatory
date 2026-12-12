@@ -16,6 +16,8 @@ assert(index.indexOf('src="quota-display.js"') >= 0);
 assert(index.indexOf('src="quota-display.js"') < index.indexOf('src="panel.js"'));
 assert(mobile.includes('<script src="quota-display.js"></script>'));
 new vm.Script(panel);
+new vm.Script(read('language.js'));
+assert(index.includes('src="language.js"'));
 new vm.Script(lanPanel);
 new vm.Script(deviceBattery);
 new vm.Script(read('desktop-options.js'));
@@ -331,7 +333,7 @@ assert(!/weekly-only[^{}]*\.side/.test(mobile));
 assert(lanPanel.includes('safe(renderGrok, data.grok'));
 console.log('PASS: independent agent names, mobile snapshots, weekly-only and sign-out.');
 
-const rider = vm.runInNewContext(part(panel, 'function meteorPhrase(', 'var riderMotion=') +
+const rider = vm.runInNewContext(shared + part(panel, 'function meteorPhrase(', 'var riderMotion=') +
     '({ phrase: meteorPhrase, cadence: meteorCadence })');
 assert.equal(rider.phrase(null), '');
 assert.equal(rider.cadence(null), 0);
@@ -342,6 +344,33 @@ for (let n = 0; n <= 100; n++) {
 }
 assert(!read('panel.css').includes('.has-snapshot .reset-probability'));
 console.log('PASS: forecast rider labels, speed and common rail height.');
+
+const bilingual = createPage();
+bilingual.run(part(panel, 'function localTime(', 'function clock('));
+bilingual.run(part(panel, 'function paintNetwork(', 'var meteorPalettes='));
+bilingual.context.mainlandWarning=true;
+bilingual.context.showCheck=noop;
+bilingual.context.el('country').parentElement={classList:{toggle:noop}};
+bilingual.context.el('address').classList={toggle:noop};
+for (const english of [false,true,false]) {
+    bilingual.context.english=english;
+    const display=bilingual.context.QuotaDisplay;
+    const weekly={...week,resetsAt:now/1000+167*3600};
+    const short={...fiveHour,resetsAt:now/1000+13200};
+    bilingual.context.cardCountdown('',{weeklyOnly:true, secondary:weekly},now);
+    assert.equal(bilingual.text('soon'),english?'6d 23h':'6天23小时');
+    assert.equal(bilingual.text('shortLabel'),english?'Weekly reset':'周额度重置');
+    assert.equal(display.shortCountdown(short,false,now),english?'3h 40m':'3 小时 40 分钟');
+    assert.equal(display.status({cached:true,state:'error'}),english?'Error · Cached':'读取失败 · 缓存');
+    assert.equal(display.status({ok:true,planType:'plus'}),english?'PLUS · Online':'PLUS · 已连接');
+    assert.equal(display.shortCountdown({...short,resetsAt:now/1000},false,now),english?'Reset':'已重置');
+    for (const [regionCode,zh,en] of [['us','美国','US'],['JP','日本','JP'],['CN','⚠ 中国大陆出口','⚠ CN']]) {
+        bilingual.context.paintNetwork({ip:'192.0.2.8',regionCode},false,'online');
+        assert.equal(bilingual.text('country'),english?en:zh);
+        assert.equal(bilingual.text('address'),'192.0.2.8');
+    }
+}
+console.log('PASS: Chinese/English countdowns, cached status, region codes and exit warning.');
 
 // Legacy iPad Safari JS & CSS compatibility guard
 const babelPath = path.resolve(__dirname, '../源码/tablet-build/node_modules/@babel/standalone');

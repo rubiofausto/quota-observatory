@@ -25,6 +25,12 @@
         return 'other';
     }
 
+    function deviceName(name) {
+        var names={'蓝牙设备':'Bluetooth device','2.4G 无线键盘':'2.4G keyboard',
+            '迈从 K99 V2':'MCHOSE K99 V2','Logitech LIGHTSPEED 接收器':'Logitech LIGHTSPEED receiver'};
+        return english && Object.prototype.hasOwnProperty.call(names,name)?names[name]:name;
+    }
+
     function batteryCard(device) {
         var card=document.createElement('li');
         var low=device.level<=20;
@@ -33,8 +39,8 @@
         card.dataset.kind=kind;
         card.innerHTML='<div class="device-battery-art" aria-hidden="true"></div><div class="device-battery-detail">'+
             '<h3></h3><div class="device-battery-reading"><span class="device-battery-shell" aria-hidden="true"><i></i></span>'+
-            '<b class="device-battery-value"></b><span class="device-battery-low-note" hidden>电量低</span></div></div>';
-        card.querySelector('h3').textContent=device.name;
+            '<b class="device-battery-value"></b><span class="device-battery-low-note" hidden>'+tr('电量低','Low')+'</span></div></div>';
+        card.querySelector('h3').textContent=deviceName(device.name);
         var art=card.firstElementChild;
         var source=illustrations[device.name];
         if(source) {
@@ -54,8 +60,8 @@
         var row=document.createElement('li');
         row.innerHTML='<span class="device-battery-status-name"><span aria-hidden="true">'+
             icon(device.connection==='USB 接收器'?'usb':'other')+'</span><b></b></span><small></small>';
-        row.querySelector('b').textContent=device.name;
-        row.querySelector('small').textContent=[device.connection,'未报告电量'].filter(Boolean).join(' · ');
+        row.querySelector('b').textContent=deviceName(device.name);
+        row.querySelector('small').textContent=[device.connection==='USB 接收器'?tr('USB 接收器','USB receiver'):device.connection==='蓝牙'?tr('蓝牙','Bluetooth'):device.connection,tr('未报告电量','No battery reading')].filter(Boolean).join(' · ');
         return row;
     }
 
@@ -133,7 +139,7 @@
                 button.tabIndex=i===index?0:-1;
             });
             if(pages[index].id==='deviceBatteryPage') {
-                if(!grid.childElementCount && !devicesWithoutLevel.childElementCount)status.textContent='正在读取设备电量…';
+                if(!grid.childElementCount && !devicesWithoutLevel.childElementCount)status.textContent=tr('正在读取设备电量…','Reading batteries…');
                 bridge.postMessage('deviceBatteryOpen');
             }
             if(pages[index].id==='matchSchedulePage')bridge.postMessage('matchScheduleOpen');
@@ -156,12 +162,18 @@
             buttons[next].focus();
         });
 
+        var lastBatteries;
+        document.addEventListener('quota-language',function(){
+            if(lastBatteries)window.showDeviceBatteries(lastBatteries);
+            else if(active===1)status.textContent=tr('正在读取设备电量…','Reading batteries…');
+        });
         window.showDeviceBatteries=function(data) {
+            lastBatteries=data;
             var devices=data.devices || [];
             grid.textContent='';
             devicesWithoutLevel.textContent='';
             status.hidden=!!devices.length;
-            status.textContent=data.failed?'暂时无法读取设备电量':devices.length?'':'未发现已连接的受支持设备';
+            status.textContent=data.failed?tr('暂时无法读取设备电量','Battery readings unavailable'):devices.length?'':tr('未发现已连接的受支持设备','No supported devices connected');
             devices.forEach(function(device) {
                 var available=typeof device.level==='number' && Math.floor(device.level)===device.level && device.level>=0 && device.level<=100;
                 if(available)grid.appendChild(batteryCard(device));
