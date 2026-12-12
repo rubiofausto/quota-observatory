@@ -156,6 +156,24 @@ sealed class QuotaCache
 
     internal Dictionary<string,object> Card(string agent,Dictionary<string,object> data,string scope) {
         var state=Field(data,"state") as string;
+        if(agent=="antigravity" && accounts.Count==1) {
+            // An unavailable client can show its sole reading, without claiming a signed-in identity.
+            var only=accounts.First();
+            var saved=only.Value;
+            if(state=="signedOut" || (!String.IsNullOrEmpty(scope) && scope!=only.Key)) {
+                if(!saved.ContainsKey("hideOffline")) {
+                    saved["hideOffline"]=true;
+                    Save();
+                }
+            } else if(String.IsNullOrEmpty(scope) && (state=="waiting" || state=="error") &&
+                !saved.ContainsKey("hideOffline")) {
+                return new Dictionary<string,object> {
+                    {"type",agent},{"state",state},{"cached",true},{"at",Field(saved,"at")},
+                    {"primary",Field(saved,"primary")},{"secondary",Field(saved,"secondary")},
+                    {"weeklyOnly",Field(saved,"weeklyOnly")}
+                };
+            }
+        }
         if(String.IsNullOrEmpty(scope) || state=="syncing" || state=="signedOut") {
             if(state!="syncing" && state!="signedOut" && state!="error")state="waiting";
             return new Dictionary<string,object>{{"type",agent},{"state",state}};

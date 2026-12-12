@@ -92,7 +92,7 @@ active('A', 'Alpha', { primary: null, secondary: null });
 assert.equal(desktop.context.accountViews[''].others[0].primary, fiveHour, 'Empty response lost the backup reading');
 active('A', 'Alpha', { ok: false, cached: true, state: 'error' });
 deliver(reading({ type: 'claude', state: 'waiting', ok: false, cached: true }));
-deliver(reading({ type: 'antigravity', state: 'ready' }));
+deliver(reading({ type: 'antigravity', state: 'waiting', cached: true, ok: false }));
 
 const phone = createPage();
 phone.run([
@@ -107,6 +107,10 @@ now = end;
 desktop.context.updateCountdown(now);
 desktop.context.updateClaude();
 phone.context.show(mobilePayload(reading({ cached: true, state: 'waiting' })));
+for (const page of [desktop, phone]) {
+    assert.equal(page.text('antigravityStatus'), '未连接 · 缓存');
+    assert.match(page.text(page===desktop?'antigravityLater':'antigravityReset'), /^约 1小时$/);
+}
 for (const prefix of ['', 'claude', 'antigravity']) {
     const id = (plain, capital) => prefix ? prefix + capital : plain;
     assert.equal(desktop.text(id('left','Left')), 100);

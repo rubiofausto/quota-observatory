@@ -146,6 +146,34 @@ static class QuotaRulesRegression
             store=cache("multi-"+agent+".json");
             Check(Used(show(State("error"),"key1"))==11,agent+" switch back");
         }
+        var agy=cache("agy-offline.json");
+        Func<Map,string,Map> agyCard=(data,owner)=>(Map)card.Invoke(agy,new object[]{"antigravity",data,owner});
+        Check(!agyCard(State("waiting"),null).ContainsKey("primary"),"Offline AGY invented a reading");
+        var single=Quota("Alpha",72,Now);
+        single["secondary"]=Window(97,10080,Now.AddDays(2).ToUnixTimeSeconds());
+        agyCard(single,"A");
+        agy=cache("agy-offline.json");
+        foreach(var state in new[]{"waiting","error"}) {
+            var offline=agyCard(State(state),null);
+            Check(Cached(offline) && Used(offline)==72 && Equals(offline["at"],single["at"]) &&
+                Convert.ToInt64(((Map)offline["secondary"])["resetsAt"])==Now.AddDays(2).ToUnixTimeSeconds(),
+                "Disconnected AGY lost quota or reset");
+            Check(!offline.ContainsKey("accountKey") && !offline.ContainsKey("accountName") &&
+                !offline.ContainsKey("backupAccounts"),"Offline AGY claimed an active account");
+        }
+        Check(!agyCard(State("syncing"),null).ContainsKey("primary"),"AGY showed a cache during a switch");
+        Check(!agyCard(State("signedOut"),null).ContainsKey("primary"),"AGY showed a cache on logout");
+        agy=cache("agy-offline.json");
+        Check(!agyCard(State("waiting"),null).ContainsKey("primary"),"AGY restored a logged-out account");
+        Check(Used(agyCard(State("error"),"A"))==72,"AGY lost the confirmed account's history");
+        var fresh=agyCard(Quota("Alpha",22,Now.AddHours(1)),"A");
+        Check(!Cached(fresh) && Used(fresh)==22 && Used(agyCard(State("waiting"),null))==22,"AGY refresh failed");
+        Check(!agyCard(State("error"),"B").ContainsKey("primary") &&
+            !agyCard(State("waiting"),null).ContainsKey("primary"),"AGY showed A after identifying B");
+        agyCard(Quota("Beta",12,Now.AddHours(2)),"B");
+        Check(!agyCard(State("waiting"),null).ContainsKey("primary"),"AGY guessed between accounts");
+        Console.WriteLine("PASS: single-account AGY offline cache, resets, sign-out and recovery.");
+
         var belongs=app.GetType("GrokDesktopQuota",true).GetMethod("BelongsToAccount",BindingFlags.Static|BindingFlags.NonPublic);
         Func<int,string,string,bool> same=(delta,a,b)=>(bool)belongs.Invoke(null,new object[]{Now.AddSeconds(delta),Now,a,b});
         Check(same(1,null,null) && !same(-1,null,null) && !same(1,"one","two"),"Grok stale or wrong team");
