@@ -370,13 +370,25 @@ for (const english of [false,true,false]) {
         assert.equal(bilingual.text('address'),'192.0.2.8');
     }
 }
-console.log('PASS: Chinese/English countdowns, cached status, region codes and exit warning.');
+bilingual.context.lanPanel=true;
+bilingual.run(part(panel,'function finiteNumber(', 'function updateAccountSnapshot('));
+bilingual.run(part(panel,'function weeklyResetTooltip(', 'function updateSnapshot('));
+const tabletReading={displayName:'账号 1',snapshot:{name:'账号 2'}};
+for (const english of [false,true,false]) {
+    bilingual.context.english=english;
+    bilingual.context.showAccounts(tabletReading,'');
+    bilingual.context.showSnapshot(tabletReading.snapshot,now,'');
+    assert.equal(bilingual.text('accountAlias'),english?'Account 1':'账号 1');
+    assert.equal(bilingual.text('snapshotName'),english?'Account 2':'账号 2');
+    assert.equal(tabletReading.snapshot.name,'账号 2');
+}
+console.log('PASS: Chinese/English countdowns, cached status, region codes, exit warning and iPad account labels.');
 
 // Legacy iPad Safari JS & CSS compatibility guard
 const babelPath = path.resolve(__dirname, '../源码/tablet-build/node_modules/@babel/standalone');
 if (fs.existsSync(babelPath)) {
     const Babel = require(babelPath);
-    for (const file of ['quota-display.js', 'panel.js', 'lan-panel.js', 'device-battery.js', 'match-schedule.js']) {
+    for (const file of ['quota-display.js', 'panel.js', 'lan-panel.js', 'device-battery.js', 'match-schedule.js', 'language.js']) {
         const ast = Babel.packages.parser.parse(read(file), { sourceType: 'script' });
         const checkNode = (node, ancestors) => {
             if (!node || typeof node !== 'object') return;

@@ -12,6 +12,7 @@ document.addEventListener('DOMContentLoaded',function(){
         '未来 24 小时提前重置概率暂无数据':'Early reset chance in 24h unavailable',
         '未来 24 小时提前重置概率 · UsageReset':'Early reset chance in 24h · UsageReset',
         '网络出口':'Network exit','网络出口与泄露检测':'Network exit and leak checks','Claude AI 出口 IP':'Claude AI exit IP',
+        '电脑端未开启联网检测':'Network checks are off on the PC.',
         '联网检测已关闭，可在调色盘菜单中开启':'Network checks are off. Enable them in the theme menu.',
         '等待 Net.Coffee':'Waiting for Net.Coffee','DNS 检测中':'DNS …','WebRTC 检测中':'WebRTC …','WebRTC UDP 检测中':'Checking WebRTC UDP',
         'IP 纯净度':'IP purity','Claude 环境评分（英文测试环境）':'Claude environment score (English test)',
@@ -26,7 +27,7 @@ document.addEventListener('DOMContentLoaded',function(){
         labels[label+' · 检测中']=labels[label]+' · Checking';
         labels[label+'，检测中']=labels[label]+', checking';
     });
-    if(window.quotaOptions)labels['v'+quotaOptions.version+' · 测试版']='v'+quotaOptions.version+' · Beta';
+    if(window.quotaOptions && quotaOptions.version)labels['v'+quotaOptions.version+' · 测试版']='v'+quotaOptions.version+' · Beta';
     var bindings=[];
     function bind(node,property){
         var zh=node[property];
@@ -35,8 +36,11 @@ document.addEventListener('DOMContentLoaded',function(){
         }
     }
     var walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
-    while(walker.nextNode())bind(walker.currentNode,'data');
-    document.querySelectorAll('[title],[aria-label],[data-label]').forEach(function(node){
+    while(walker.nextNode()){
+        if(!walker.currentNode.parentElement.matches('.account-alias,.snapshot-name'))bind(walker.currentNode,'data');
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('[title],[aria-label],[data-label]'),function(node){
+        if(node.matches('.account-alias,.snapshot-name'))return;
         ['title','aria-label','data-label'].forEach(function(key){
             var attr=node.getAttributeNode(key);
             if(attr)bind(attr,'value');
@@ -45,7 +49,8 @@ document.addEventListener('DOMContentLoaded',function(){
     var toggle=document.createElement('button');
     toggle.type='button';
     toggle.id='languageToggle';
-    document.querySelector('.tools').prepend(toggle);
+    var tools=document.querySelector('.tools');
+    tools.insertBefore(toggle,tools.firstChild);
     function apply(){
         document.documentElement.lang=tr('zh-CN','en');
         document.title=tr('余量观测台','Quota Observatory');

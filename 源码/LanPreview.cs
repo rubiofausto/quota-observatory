@@ -56,19 +56,21 @@ sealed class LanPreview : IDisposable
         lanCss=File.ReadAllBytes(Path.Combine(ui,"lan-panel.css"));
         lanScript=File.ReadAllBytes(Path.Combine(ui,"lan-panel.js"));
         tabletAssets=new Dictionary<string,Tuple<string,byte[]>> {
+            {"/tablet/language.js",Tuple.Create("text/javascript; charset=utf-8",File.ReadAllBytes(Path.Combine(ui,"language.js")))},
             {"/tablet/device-battery.js",Asset("TabletBattery.js","text/javascript; charset=utf-8")},
             {"/tablet/device-battery.css",Asset("TabletBattery.css","text/css; charset=utf-8")},
             {"/tablet/devices/deathadder-v2-x.png",Asset("TabletBattery.mouse.png","image/png")},
             {"/tablet/devices/mchose-k99-v2.png",Asset("TabletBattery.keyboard.png","image/png")}
         };
         var html=File.ReadAllText(Path.Combine(ui,"index.html"),Encoding.UTF8);
-        var flags=new {matches=preferences.matches,network=preferences.network,mainlandWarning=preferences.mainlandWarning};
+        var flags=new {matches=preferences.matches,network=preferences.network,mainlandWarning=preferences.mainlandWarning,matchNames=MatchNotice.EnglishNames};
         html=html.Replace("</head>","<script>window.quotaOptions="+new JavaScriptSerializer().Serialize(flags)+";</script></head>");
         using(var sha=SHA256.Create()) {
             using(var ms=new MemoryStream()) {
                 var parts=new[]{
                     Encoding.UTF8.GetBytes(html), panelCss, panelScript, quotaDisplayScript,
                     matchCss, matchScript, lanCss, lanScript,
+                    tabletAssets["/tablet/language.js"].Item2,
                     tabletAssets["/tablet/device-battery.js"].Item2,
                     tabletAssets["/tablet/device-battery.css"].Item2
                 };
@@ -94,7 +96,9 @@ sealed class LanPreview : IDisposable
         tabletPage=Encoding.UTF8.GetBytes(tabletHtml);
         enhancedTabletPage=Encoding.UTF8.GetBytes(tabletHtml
             .Replace("<body class=\"lan-panel\">","<body class=\"lan-panel tablet-tabs\" data-tablet-revision=\""+tabletRevision+"\">")
-            .Replace("</head>","<script defer src=\"/tablet/device-battery.js"+v+"\"></script></head>"));
+            // Bind translated labels after the tablet navigation has been created.
+            .Replace("</head>","<script defer src=\"/tablet/device-battery.js"+v+"\"></script>"+
+                "<script defer src=\"/tablet/language.js"+v+"\"></script></head>"));
         listener=new TcpListener(local,Port);
         listener.ExclusiveAddressUse=true;
         listener.Start(8);

@@ -55,6 +55,13 @@
 
 .lan-panel .reset-probability:not([hidden]) { gap: 0; }
 
+/* Keep both languages in the same slots, with separate touch targets. */
+.tablet-tabs .desktop-tab-label { width: 4.5em; text-align: left; }
+.tablet-tabs #date { width: 112px; text-align: center; }
+.tablet-tabs #languageToggle { position: relative; touch-action: manipulation; }
+.tablet-tabs #languageToggle::after { content: ""; position: absolute; top: -5px; right: -5px; bottom: -5px; left: -5px; }
+.tablet-tabs #themeToggle::after { left: -5px; }
+
 body.tablet-tabs header.has-inline-tabs { gap: 0; }
 body.tablet-tabs header.has-inline-tabs .mast { gap: 0; }
 body.tablet-tabs header.has-inline-tabs .tools { gap: 0; }

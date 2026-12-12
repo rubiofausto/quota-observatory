@@ -247,7 +247,7 @@ function showAccounts(data,prefix) {
     view.snapshot=lanPanel?data.snapshot:null;
     var name=lanPanel?data.displayName || '':owner?accountName({key:owner,accountName:data.accountName}):'';
     view.displayName=name;
-    if(!lanPanel)name=accountLabel(name,owner);
+    name=accountLabel(name,owner);
     var alias=cardPart(prefix,'accountAlias');
     alias.textContent=name;
     alias.title=name;
@@ -319,6 +319,7 @@ function showSnapshot(other, now, prefix) {
         return;
     }
     var name = other.name || tr('副账号','Backup'), label = cardPart(prefix,'snapshotName');
+    if(lanPanel)name=accountLabel(name,'');
     if (label.textContent !== name) label.textContent = name;
     var stamp=QuotaDisplay.recordTime(other.at,now);
     if(label.title!==stamp)label.title=stamp;
