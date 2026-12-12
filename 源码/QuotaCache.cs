@@ -142,6 +142,11 @@ sealed class QuotaCache
         return index<0?null:"账号 "+(index+1);
     }
 
+    static bool WeeklyOnly(Dictionary<string,object> data) {
+        var week=Field(data,"secondary") as Dictionary<string,object>;
+        return !HasWindow(Field(data,"primary")) && HasWindow(week) && Equals(Field(week,"windowDurationMins"),10080);
+    }
+
     internal Dictionary<string,object>[] Backups(string agent,string owner) {
         if(String.IsNullOrEmpty(owner))return new Dictionary<string,object>[0];
         return accounts.Where(pair=>pair.Key!=owner && Paid(agent,Field(pair.Value,"planType") as string)
@@ -150,13 +155,13 @@ sealed class QuotaCache
             .Select(pair=>new Dictionary<string,object> {
                 {"key",pair.Key},{"accountName",DisplayName(pair.Key,pair.Value)},{"at",Field(pair.Value,"at")},
                 {"primary",Field(pair.Value,"primary")},{"secondary",Field(pair.Value,"secondary")},
-                {"weeklyOnly",Field(pair.Value,"weeklyOnly")}
+                {"weeklyOnly",WeeklyOnly(pair.Value)}
             }).ToArray();
     }
 
     internal Dictionary<string,object> Card(string agent,Dictionary<string,object> data,string scope) {
         var state=Field(data,"state") as string;
-        if(agent=="antigravity" && accounts.Count==1) {
+        if(accounts.Count==1) {
             // An unavailable client can show its sole reading, without claiming a signed-in identity.
             var only=accounts.First();
             var saved=only.Value;
@@ -166,11 +171,11 @@ sealed class QuotaCache
                     Save();
                 }
             } else if(String.IsNullOrEmpty(scope) && (state=="waiting" || state=="error") &&
-                !saved.ContainsKey("hideOffline")) {
+                !saved.ContainsKey("hideOffline") && (agent!="grok" || Equals(Field(saved,"verifiedOwner"),true))) {
                 return new Dictionary<string,object> {
                     {"type",agent},{"state",state},{"cached",true},{"at",Field(saved,"at")},
                     {"primary",Field(saved,"primary")},{"secondary",Field(saved,"secondary")},
-                    {"weeklyOnly",Field(saved,"weeklyOnly")}
+                    {"weeklyOnly",WeeklyOnly(saved)}
                 };
             }
         }
@@ -182,6 +187,7 @@ sealed class QuotaCache
         entry.Remove("organization");
         entry.Remove("cacheScope");
         entry.Remove("verifiedOwner");
+        entry["weeklyOnly"]=WeeklyOnly(entry);
         entry["type"]=agent;
         entry["accountKey"]=scope;
         entry["accountName"]=DisplayName(scope,entry);

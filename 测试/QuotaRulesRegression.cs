@@ -146,33 +146,47 @@ static class QuotaRulesRegression
             store=cache("multi-"+agent+".json");
             Check(Used(show(State("error"),"key1"))==11,agent+" switch back");
         }
-        var agy=cache("agy-offline.json");
-        Func<Map,string,Map> agyCard=(data,owner)=>(Map)card.Invoke(agy,new object[]{"antigravity",data,owner});
-        Check(!agyCard(State("waiting"),null).ContainsKey("primary"),"Offline AGY invented a reading");
-        var single=Quota("Alpha",72,Now);
-        single["secondary"]=Window(97,10080,Now.AddDays(2).ToUnixTimeSeconds());
-        agyCard(single,"A");
-        agy=cache("agy-offline.json");
-        foreach(var state in new[]{"waiting","error"}) {
-            var offline=agyCard(State(state),null);
-            Check(Cached(offline) && Used(offline)==72 && Equals(offline["at"],single["at"]) &&
-                Convert.ToInt64(((Map)offline["secondary"])["resetsAt"])==Now.AddDays(2).ToUnixTimeSeconds(),
-                "Disconnected AGY lost quota or reset");
-            Check(!offline.ContainsKey("accountKey") && !offline.ContainsKey("accountName") &&
-                !offline.ContainsKey("backupAccounts"),"Offline AGY claimed an active account");
+        foreach(var agent in new[]{"codex","claude","antigravity","grok"}) {
+            string file=agent+"-offline.json";
+            var store=cache(file);
+            Func<Map,string,Map> show=(data,owner)=>(Map)card.Invoke(store,new object[]{agent,data,owner});
+            Check(!show(State("waiting"),null).ContainsKey("primary"),agent+" invented an offline reading");
+            var single=Quota("Alpha",72,Now);
+            single["secondary"]=Window(97,10080,Now.AddDays(2).ToUnixTimeSeconds());
+            if(agent=="grok")single["verifiedOwner"]=true;
+            Check(Equals(show(single,"A")["weeklyOnly"],false),agent+" hid its five-hour quota");
+            store=cache(file);
+            foreach(var state in new[]{"waiting","error"}) {
+                var offline=show(State(state),null);
+                Check(Cached(offline) && Used(offline)==72 && Equals(offline["at"],single["at"]) &&
+                    Convert.ToInt64(((Map)offline["secondary"])["resetsAt"])==Now.AddDays(2).ToUnixTimeSeconds(),
+                    agent+" lost quota or reset");
+                Check(!offline.ContainsKey("accountKey") && !offline.ContainsKey("accountName") &&
+                    !offline.ContainsKey("backupAccounts"),agent+" claimed an active account");
+            }
+            Check(!show(State("syncing"),null).ContainsKey("primary"),agent+" cached during a switch");
+            Check(!show(State("signedOut"),null).ContainsKey("primary"),agent+" cached on logout");
+            store=cache(file);
+            Check(!show(State("waiting"),null).ContainsKey("primary"),agent+" restored a logged-out account");
+            Check(Used(show(State("error"),"A"))==72,agent+" lost the confirmed account's history");
+            single["at"]=Now.AddHours(1).ToString("o");
+            single["primary"]=null;
+            var fresh=show(single,"A");
+            Check(!Cached(fresh) && Equals(fresh["weeklyOnly"],true),agent+" missed the weekly-only reading");
+            store=cache(file);
+            var week=show(State("waiting"),null);
+            Check(Cached(week) && Equals(week["weeklyOnly"],true) && week["primary"]==null &&
+                Convert.ToInt32(((Map)week["secondary"])["usedPercent"])==97,agent+" lost the cached week");
+            Check(!show(State("error"),"B").ContainsKey("secondary") &&
+                !show(State("waiting"),null).ContainsKey("secondary"),agent+" showed A after identifying B");
+            show(Quota("Beta",12,Now.AddHours(2)),"B");
+            Check(!show(State("waiting"),null).ContainsKey("primary"),agent+" guessed between accounts");
         }
-        Check(!agyCard(State("syncing"),null).ContainsKey("primary"),"AGY showed a cache during a switch");
-        Check(!agyCard(State("signedOut"),null).ContainsKey("primary"),"AGY showed a cache on logout");
-        agy=cache("agy-offline.json");
-        Check(!agyCard(State("waiting"),null).ContainsKey("primary"),"AGY restored a logged-out account");
-        Check(Used(agyCard(State("error"),"A"))==72,"AGY lost the confirmed account's history");
-        var fresh=agyCard(Quota("Alpha",22,Now.AddHours(1)),"A");
-        Check(!Cached(fresh) && Used(fresh)==22 && Used(agyCard(State("waiting"),null))==22,"AGY refresh failed");
-        Check(!agyCard(State("error"),"B").ContainsKey("primary") &&
-            !agyCard(State("waiting"),null).ContainsKey("primary"),"AGY showed A after identifying B");
-        agyCard(Quota("Beta",12,Now.AddHours(2)),"B");
-        Check(!agyCard(State("waiting"),null).ContainsKey("primary"),"AGY guessed between accounts");
-        Console.WriteLine("PASS: single-account AGY offline cache, resets, sign-out and recovery.");
+        var unverified=cache("unverified-grok.json");
+        read(unverified,Quota("Old",54,Now),"A");
+        Check(!((Map)card.Invoke(unverified,new object[]{"grok",State("waiting"),null})).ContainsKey("primary"),
+            "An unverified legacy Grok cache appeared offline");
+        Console.WriteLine("PASS: four agents offline, weekly-only, reset, sign-out and recovery.");
 
         var belongs=app.GetType("GrokDesktopQuota",true).GetMethod("BelongsToAccount",BindingFlags.Static|BindingFlags.NonPublic);
         Func<int,string,string,bool> same=(delta,a,b)=>(bool)belongs.Invoke(null,new object[]{Now.AddSeconds(delta),Now,a,b});

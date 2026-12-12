@@ -284,20 +284,37 @@ for (const agent of ['claude','antigravity','grok']) {
 }
 assert.match(desktop.context.QuotaDisplay.backupReset({primary:{estimatedResetsAt:now/1000+3600}},now,true),/^预计/);
 assert.equal(desktop.context.QuotaDisplay.backupReset({primary:{estimatedResetsAt:null,usedPercent:0}},now,true),'未知');
-for (const prefix of ['', 'antigravity','grok']) {
+for (const prefix of ['', 'claude','antigravity','grok']) {
     const id=prefix || 'codex';
-    const onlyWeek=reading({type:id,primary:null,secondary:{...week,resetsAt:now/1000+7200},weeklyOnly:true,state:'ready'});
-    deliver(onlyWeek);
-    phone.context.show(prefix?{[prefix]:onlyWeek}:onlyWeek);
-    assert.equal(desktop.text(prefix?prefix+'Left':'left'),3);
-    assert.equal(phone.text(prefix?prefix+'Short':'short'),3);
+    const field=name=>prefix?prefix+name[0].toUpperCase()+name.slice(1):name;
+    const weekly={...week,usedPercent:96.8,resetsAt:now/1000+7200};
+    for (const [state,cached,label] of [['ready',false,'已连接'],['waiting',true,'未连接 · 缓存'],['error',true,'读取失败 · 缓存']]) {
+        const onlyWeek=reading({type:id,primary:null,secondary:weekly,weeklyOnly:true,state,cached,ok:!cached});
+        deliver(onlyWeek);
+        phone.context.show(prefix?{[prefix]:onlyWeek}:onlyWeek);
+        const countdown=(cached?'约 ':'')+'2小时';
+        assert.equal(desktop.text(field('left')),3);
+        assert.equal(phone.text(field('short')),3);
+        for(const page of [desktop,phone]) {
+            assert.equal(page.text(field('weekly')),'3%');
+            assert.equal(page.text(field('status')),label);
+        }
+        assert.equal(desktop.text(field('shortLabel')),'周额度重置');
+        assert.equal(desktop.text(field('later')),countdown);
+        assert.equal(desktop.text(field('soon')),countdown);
+        assert.equal(phone.text(field('reset')),countdown);
+        assert.equal(phone.text(field('shortReset')),'周额度 · '+countdown);
+    }
+    const restored=reading({type:id,primary:newWindow,secondary:weekly,state:'ready'});
+    deliver(restored);
+    phone.context.show(prefix?{[prefix]:restored}:restored);
+    assert.equal(desktop.text(field('left')),80);
+    assert.equal(phone.text(field('short')),80);
+    assert.equal(desktop.text(field('shortLabel')),'重置');
+    assert.equal(phone.text(field('status')),'已连接');
 }
-assert.equal(desktop.text('grokWeekly'),'3%');
-assert.equal(phone.text('grokWeekly'),'3%');
-assert.equal(desktop.text('grokLater'),desktop.text('grokSoon'));
-assert.equal(phone.text('grokReset'),'2小时');
-assert(!read('panel.css').includes('.card.weekly-only .battery-metric'), 'Desktop and iPad hid Grok battery');
-assert(!mobile.includes('.card.weekly-only .side'), 'Phone hid Grok battery');
+assert(!/weekly-only[^{}]*\.battery-metric/.test(read('panel.css')));
+assert(!/weekly-only[^{}]*\.side/.test(mobile));
 assert(lanPanel.includes('safe(renderGrok, data.grok'));
 console.log('PASS: independent agent names, mobile snapshots, weekly-only and sign-out.');
 

@@ -53,6 +53,22 @@ var QuotaDisplay = (function () {
         function pad(x){return ('0'+x).slice(-2);}
         return '上次 '+(d.toDateString()===new Date(now).toDateString()?pad(d.getHours())+':'+pad(d.getMinutes()):(d.getMonth()+1)+'/'+d.getDate());
     }
+    function readings(data,now) {
+        var week=remaining(data.secondary,data.cached,now);
+        var dial=data.weeklyOnly?week:shortRemaining(data.primary,data.cached,now);
+        return {dial:dial===null?null:Math.round(dial),week:week===null?null:Math.round(week)};
+    }
+    function status(data) {
+        if(data.state==='offline')return '电脑离线';
+        if(data.cached) {
+            if(data.state==='waiting')return '未连接 · 缓存';
+            if(data.state==='error')return '读取失败 · 缓存';
+            return '上次记录 · 缓存';
+        }
+        var plan=data.planType?data.planType.toUpperCase()+' · ':'';
+        var states={syncing:'同步中',signedOut:'未连接',waiting:'未连接',error:'读取失败',openUsage:'请打开用量页',snapshot:plan+'待更新'};
+        return states[data.state] || (data.ok || data.state==='ready'?plan+'已连接':'待更新');
+    }
     function cloneRow(source,prefix) {
         var row=source.cloneNode(true);
         function rename(node){node.id=prefix+node.id.charAt(0).toUpperCase()+node.id.slice(1);}
@@ -67,6 +83,6 @@ var QuotaDisplay = (function () {
         if(win && win.estimatedResetsAt!==undefined && secondsToReset(win,now)===null)return '未知';
         return snapshotCountdown(win,now,compact);
     }
-    return {recordTime:recordTime,cloneRow:cloneRow,backupReset:backupReset,remaining:remaining,shortRemaining:shortRemaining,shortCountdown:shortCountdown,
+    return {readings:readings,status:status,recordTime:recordTime,cloneRow:cloneRow,backupReset:backupReset,remaining:remaining,shortRemaining:shortRemaining,shortCountdown:shortCountdown,
         snapshotCountdown:snapshotCountdown,longCountdown:longCountdown,estimatedReset:estimatedReset};
 })();

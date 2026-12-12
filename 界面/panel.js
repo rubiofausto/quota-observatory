@@ -363,12 +363,7 @@ function renderQuotaDial(prefix,gauge,color,short) {
     draw(gauge,color,short);
 }
 function renderQuotaReadings(data,prefix,gauge,color,now) {
-    var cached=data.cached;
-    var short=QuotaDisplay.shortRemaining(data.primary,cached,now);
-    var weekly=QuotaDisplay.remaining(data.secondary,cached,now);
-    if (data.weeklyOnly) short=weekly;
-    if (prefix && short !== null) short=Math.round(short);
-    if (prefix && weekly !== null) weekly=Math.round(weekly);
+    var values=QuotaDisplay.readings(data,now), short=values.dial, weekly=values.week;
     if (gauge.quotaGauge.value !== short)renderQuotaDial(prefix,gauge,color,short);
     var label=weekly===null?'—':weekly+'%';
     var battery=cardPart(prefix,'weekly');
@@ -381,22 +376,21 @@ function renderQuotaReadings(data,prefix,gauge,color,now) {
 }
 function renderQuotaCard(data, prefix, gauge, color) {
     showAccounts(data,prefix);
-    if(gauge.closest)gauge.closest(".card").classList.toggle('weekly-only',!!data.weeklyOnly);
-    var now=Date.now(), cached=data.cached;
+    if(gauge.closest) {
+        gauge.closest('.card').classList.toggle('weekly-only',!!data.weeklyOnly);
+        gauge.closest('.dial').title=period(data.weeklyOnly?data.secondary:data.primary,'当前周期')+'剩余';
+    }
+    var now=Date.now();
     renderQuotaReadings(data,prefix,gauge,color,now);
-    var plan=data.planType?data.planType.toUpperCase()+' · ':'';
-    var states={offline:'电脑离线',syncing:'同步中',signedOut:'未连接',waiting:'未连接',error:'读取失败',openUsage:'请打开用量页',snapshot:plan+'待更新'};
     var status=cardPart(prefix,'status');
-    var state=states[data.state] || (data.ok || data.state==='ready'?plan+'已连接':'待更新');
-    status.textContent=cached?(data.state==='waiting'?'未连接 · 缓存':'上次记录'):state;
-    status.title=data.at?(cached?state+' · 上次记录':'读取于')+' '+new Date(data.at).toLocaleString('zh-CN'):state;
+    status.textContent=QuotaDisplay.status(data);
+    status.title=data.at?(data.cached?'上次记录':'读取于')+' '+new Date(data.at).toLocaleString('zh-CN'):status.textContent;
     cardCountdown(prefix,data,now);
     updateAccountSnapshot(now);
 }
 function render(data) {
     latest=data;
     showResetCards(data.resetCardCount);
-    el('shortDial').title=period(data.weeklyOnly?data.secondary:data.primary,'当前周期')+'剩余';
     el('longMetric').title=period(data.secondary,'长周期')+'剩余';
     renderQuotaCard(data,'',gauges[0],'#7eeaff');
     updateCountdown(Date.now());

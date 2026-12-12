@@ -214,9 +214,6 @@ h2 { min-width:0; white-space:nowrap; }
     .phone-snapshot:not([hidden]) { padding:2px 4px; }
     .phone-snapshot svg { width:11px; margin-right:2px; }
 }
-.card.weekly-only:not(.grok) .side { display:none; }
-.card.weekly-only:not(.grok) .metrics { justify-content:center; }
-.card.weekly-only:not(.grok) .dial { width:78%; }
 .card.weekly-only .short-reset { font-size:11px; letter-spacing:0; }
 </style>
 </head>
@@ -461,17 +458,22 @@ function showMeters(data, prefix) {
     function part(id) { return el(prefix ? prefix+id.charAt(0).toUpperCase()+id.slice(1) : id); }
     var arc = part('arc'), arcLength = arc.getTotalLength();
     var now=Date.now();
-    var short=QuotaDisplay.shortRemaining(data.primary,data.cached,now);
-    var weekly=QuotaDisplay.remaining(data.secondary,data.cached,now);
-    if(arc.closest)arc.closest(".card").classList.toggle('weekly-only',!!data.weeklyOnly);
-    if(data.weeklyOnly)short=weekly;
-    part('short').textContent = short === null ? '—' : prefix ? Math.round(short) : short;
+    var values=QuotaDisplay.readings(data,now), short=values.dial, weekly=values.week;
+    if(arc.closest) {
+        arc.closest('.card').classList.toggle('weekly-only',!!data.weeklyOnly);
+        arc.closest('.dial').setAttribute('aria-label',data.weeklyOnly?'周额度剩余':'短周期余量');
+    }
+    part('short').textContent = short === null ? '—' : short;
     part('unit').textContent = short === null ? '' : '%';
     arc.setAttribute('stroke-dasharray', arcLength*(short || 0)/100+' '+arcLength);
     arc.setAttribute('visibility', short > 0 ? 'visible' : 'hidden');
     part('fill').style.height = (weekly || 0)+'%';
-    part('weekly').textContent = weekly === null ? '—' : (prefix ? Math.round(weekly) : weekly)+'%';
-    part('reset').textContent=QuotaDisplay.longCountdown(data.secondary,data.cached,now);
+    part('weekly').textContent = weekly === null ? '—' : weekly+'%';
+    var countdown=QuotaDisplay.longCountdown(data.secondary,data.cached,now);
+    part('reset').textContent=countdown;
+    var shortReset=part('shortReset');
+    shortReset.textContent=data.weeklyOnly?'周额度 · '+countdown:QuotaDisplay.shortCountdown(data.primary,data.cached,now,true);
+    shortReset.style.display=shortReset.textContent==='—'?'none':'';
 }
 function showSnapshot(snapshot,prefix) {
     function part(id) {return el(prefix?prefix+id.charAt(0).toUpperCase()+id.slice(1):id);}
@@ -500,38 +502,18 @@ function showSnapshot(snapshot,prefix) {
 function show(data) {
     var now=Date.now();
     updateMobileAgentOrder(data.agentOrder);
-    showMeters(data,'');
-    el('shortReset').textContent = data.weeklyOnly?'周额度 · '+QuotaDisplay.longCountdown(data.secondary,data.cached,now):QuotaDisplay.shortCountdown(data.primary,data.cached,now,true);
-    showSnapshot(data.snapshot);
-    ['claude','antigravity','grok'].forEach(function(prefix){
-        var current=data[prefix] || {};
-        el(prefix+'Alias').textContent=current.displayName || '';
+    var c=data.claude || {};
+    if (c.state==='ready' && now-new Date(c.at).getTime()>300000) c.cached=true;
+    ['','claude','antigravity','grok'].forEach(function(prefix){
+        var current=prefix?data[prefix] || {}:data;
+        showMeters(current,prefix);
+        el(prefix?prefix+'Alias':'alias').textContent=current.displayName || '';
+        el(prefix?prefix+'Status':'status').textContent=data.state==='offline'?'电脑离线':QuotaDisplay.status(current);
         showSnapshot(current.snapshot,prefix);
     });
-    var c = data.claude || {};
-    if (c.state==='ready' && Date.now()-new Date(c.at).getTime()>300000) c.cached=true;
-    showMeters(c,'claude');
-    el('claudeShortReset').textContent = QuotaDisplay.shortCountdown(c.primary,c.cached,now,true);
-    ['antigravity','grok'].forEach(function(prefix){
-        var agent=data[prefix] || {};
-        showMeters(agent,prefix);
-        var shortReset=el(prefix+'ShortReset');
-        shortReset.textContent=agent.weeklyOnly?'周额度 · '+QuotaDisplay.longCountdown(agent.secondary,agent.cached,now):QuotaDisplay.shortCountdown(agent.primary,agent.cached,now,true);
-        shortReset.style.display=shortReset.textContent==='—'?'none':'';
-        var plan=agent.planType?agent.planType+' · ':'';
-        var states={syncing:'同步中',signedOut:'未连接',waiting:'未连接',error:'读取失败',snapshot:plan+'待更新',ready:plan+'已连接'};
-        el(prefix+'Status').textContent=data.state==='offline'?'电脑离线':agent.cached?(agent.state==='waiting'?'未连接 · 缓存':'上次记录'):states[agent.state] || '未连接';
-    });
-    var claudePlan = c.planType ? c.planType+' · ' : '';
-    var claudeStates = {syncing:'同步中',signedOut:'未连接',waiting:'未连接',openUsage:'请打开用量页',error:'读取失败'};
-    el('claudeStatus').textContent = data.state === 'offline' ? '电脑离线' : c.cached ? (c.state==='waiting'?'未连接 · 缓存':'上次记录') : claudeStates[c.state] ||
-        (c.at ? claudePlan+(c.state === 'ready' && Date.now()-new Date(c.at).getTime()<=300000 ? '已连接' : '待更新') : '等待客户端');
-    el('alias').textContent = data.displayName || '';
     showTickets('tickets',data.resetCardCount);
     var expires = c.resetCardExpiries && c.resetCardExpiries.filter(function(at){return at*1000>Date.now();});
     showTickets('claudeTickets',expires ? expires.length : c.resetCardCount);
-    var status = {syncing:'同步中',signedOut:'未登录',error:'读取失败',offline:'电脑离线'};
-    el('status').textContent = data.cached ? '上次记录' : status[data.state] || (data.at ? (data.planType ? data.planType.toUpperCase()+' · ' : '')+'已连接' : '等待数据');
 }
 function showTickets(id,count) {
     var tickets = el(id);

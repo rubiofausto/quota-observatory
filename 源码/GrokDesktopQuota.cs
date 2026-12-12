@@ -36,7 +36,7 @@ static class GrokDesktopQuota
                 var value=Field(root,"value");
                 var text=value as string;
                 if(text==null || !text.StartsWith("grok|",StringComparison.Ordinal) || text.Length<=5)continue;
-                if(id!=null && id!=text)return null;
+                if(id!=null && id!=text)return String.Empty;
                 id=text;
                 var stamp=new DateTimeOffset(File.GetLastWriteTimeUtc(path));
                 if(stamp>changed)changed=stamp;
@@ -85,10 +85,10 @@ static class GrokDesktopQuota
         return best;
     }
 
-    static bool SignedIn() {
+    static bool? SignedIn() {
         try {
             var path=Path.Combine(AppDataFolder(),"desktop-status.json");
-            if(!File.Exists(path))return false;
+            if(!File.Exists(path))return null;
             var status=Json.DeserializeObject(File.ReadAllText(path)) as JsonObject;
             object signed;
             if(status!=null && status.TryGetValue("signedIn",out signed)) {
@@ -96,9 +96,9 @@ static class GrokDesktopQuota
                 bool parsed;
                 if(Boolean.TryParse(Convert.ToString(signed),out parsed))return parsed;
             }
-            return false;
-        } catch(IOException) {return false;} catch(UnauthorizedAccessException) {return false;}
-          catch(ArgumentException) {return false;} catch(InvalidOperationException) {return false;}
+            return null;
+        } catch(IOException) {return null;} catch(UnauthorizedAccessException) {return null;}
+          catch(ArgumentException) {return null;} catch(InvalidOperationException) {return null;}
     }
 
     static JsonObject WeeklyWindow(JsonObject usage) {
@@ -128,16 +128,21 @@ static class GrokDesktopQuota
         var missing=State("waiting");
         try {
             if(!Directory.Exists(AppDataFolder()))return missing;
-            if(!SignedIn())return State("signedOut");
+            var signedIn=SignedIn();
+            if(!signedIn.HasValue)return missing;
+            if(!signedIn.Value)return State("signedOut");
             DateTimeOffset changed,after;
             var account=AccountId(out changed);
             if(account==null)return missing;
+            if(account.Length==0)return State("syncing");
             var usage=ReadUsageCache(changed);
-            if(!SignedIn() || account!=AccountId(out after) || changed!=after)return State("syncing");
+            signedIn=SignedIn();
+            if(signedIn==false)return State("signedOut");
+            if(account!=AccountId(out after) || changed!=after)return State("syncing");
             var scope=CodexQuota.AccountKey(account.Trim().ToLowerInvariant());
             missing["cacheScope"]=scope;
             missing["verifiedOwner"]=true;
-            if(usage==null)return missing;
+            if(!signedIn.HasValue || usage==null)return missing;
             var weekly=WeeklyWindow(usage);
             if(weekly==null){missing["state"]="error";return missing;}
             var at=Field(usage,"__readAt") as string ?? DateTime.UtcNow.ToString("o");

@@ -344,7 +344,9 @@ sealed class ClaudeDesktopQuota
         using(var stream=Open(config))using(var reader=new StreamReader(stream)) {
             if(stream.Length>MaxUsageSize)return null;
             var contents=reader.ReadToEnd();
-            return SignedOut.IsMatch(contents)?null:AccountId.Match(contents).Groups[1].Value;
+            if(SignedOut.IsMatch(contents))return String.Empty;
+            var match=AccountId.Match(contents);
+            return match.Success?match.Groups[1].Value:null;
         }
     }
     public string Account() {
@@ -488,7 +490,7 @@ sealed class ClaudeDesktopQuota
             if(String.IsNullOrEmpty(current)) {
                 account=null;
                 recoverPlan=false;
-                return State("signedOut");
+                return State(current==String.Empty?"signedOut":"waiting");
             }
             if(revision!=0 || (account!=null && current!=account))recoverPlan=false;
             if(current!=account || revision!=accountRevision) {

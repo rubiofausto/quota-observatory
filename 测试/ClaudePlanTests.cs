@@ -160,6 +160,9 @@ static class ClaudePlanTests
         CheckUsage(Read(reader,root,1),10.0,33.0);
         if(!Equals(reader.Read(1,root,null)["state"],"waiting"))
             throw new Exception("Use the account cache when Claude Desktop is closed");
+        File.WriteAllText(Path.Combine(root,"config.json"),"{");
+        if(!Equals(Read(reader,root,2)["state"],"waiting"))
+            throw new Exception("An incomplete profile is not an explicit logout");
         Profile(root,null);
         if(!Equals(Read(reader,root,2)["state"],"signedOut"))
             throw new Exception("Clear history readings when signed out");
