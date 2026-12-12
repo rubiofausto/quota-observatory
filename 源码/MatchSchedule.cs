@@ -15,8 +15,7 @@ sealed class ScheduledMatch {
     internal bool FirstMarked, SecondMarked, Live;
     internal bool IsDota { get { return Id.StartsWith("dota:",StringComparison.Ordinal); } }
     internal bool DotaGame { get { return Live && IsDota && !Id.StartsWith("dota:ps-",StringComparison.Ordinal); } }
-    internal DateTimeOffset Starts;
-    internal string BeijingTime { get { return Starts.ToOffset(TimeSpan.FromHours(8)).ToString("MM/dd HH:mm",CultureInfo.InvariantCulture); } }
+    internal DateTimeOffset Starts,ScoreSeen;
     internal object Display() {
         return new {competition=Competition,first=First,second=Second,firstMarked=FirstMarked,secondMarked=SecondMarked,
             firstLogo=FirstLogo,secondLogo=SecondLogo,
@@ -24,7 +23,7 @@ sealed class ScheduledMatch {
     }
 }
 
-sealed class MatchSchedule {
+sealed partial class MatchSchedule {
     static readonly Dictionary<string,string> FootballTeams=new Dictionary<string,string> {
         {"83","巴塞罗那"},{"86","皇家马德里"},{"382","曼城"}
     };
@@ -58,7 +57,8 @@ sealed class MatchSchedule {
     sealed class Feed {
         internal ScheduledMatch[] Matches=new ScheduledMatch[0];
         internal DateTimeOffset Updated;
-        internal bool Failed;
+        internal bool Failed,Refreshing;
+        internal readonly Dictionary<string,ScheduledMatch> Scores=new Dictionary<string,ScheduledMatch>();
         internal void Accept(ScheduledMatch[] matches,DateTimeOffset now) {
             Matches=matches;
             Updated=now;
@@ -80,7 +80,6 @@ sealed class MatchSchedule {
     readonly Queue<Tuple<ScheduledMatch,bool>> confirmedDotaStarts=new Queue<Tuple<ScheduledMatch,bool>>();
     readonly string statePath;
     ScheduledMatch[] datedDotaMatches=new ScheduledMatch[0];
-    bool refreshing,dotaRefreshing;
 
     internal MatchSchedule(string statePath=null) {
         this.statePath=statePath;
@@ -91,43 +90,40 @@ sealed class MatchSchedule {
         return new {type="matchSchedule",football=football.Display(now),dota=dota.Display(now)};
     }
 
-    internal async Task Refresh(Action publish) {
-        if(refreshing)return;
-        refreshing=true;
-        try {
-            var now=DateTimeOffset.UtcNow;
-            await Task.WhenAll(Update(football,()=>ReadFootball(now),publish),RefreshDota(publish,true));
-            bool pruned=false;
-            foreach(var key in sent.Where(pair=>pair.Value<now.AddDays(-1)).Select(pair=>pair.Key).ToArray()) {
-                sent.Remove(key);
-                pruned=true;
-            }
-            if(pruned)SaveState();
-        } finally { refreshing=false; }
-    }
-
-    internal async Task RefreshDota(Action publish,bool includeDated) {
-        if(dotaRefreshing)return;
-        dotaRefreshing=true;
-        try {
-            await Update(dota,()=>ReadDota(DateTimeOffset.UtcNow,includeDated),publish);
-        } finally { dotaRefreshing=false; }
-    }
-
-    internal bool DotaNeedsFastRefresh(DateTimeOffset now) {
-        return pendingDotaStarts.Values.Any(starts=>starts>=now-DotaDelayWindow && starts<=now.AddMinutes(35));
+    internal async Task Refresh(Action publish,bool fastOnly=false) {
+        var now=DateTimeOffset.UtcNow;
+        var tasks=new List<Task>();
+        if(!fastOnly || football.Scores.Count>0 || football.Matches.Any(match=>match.Live ||
+            (match.Starts<=now.AddMinutes(1) && match.Starts>=now.AddMinutes(-15))))
+            tasks.Add(Update(football,()=>ReadFootball(now),publish));
+        if(!fastOnly || dota.Scores.Count>0 || dota.Matches.Any(match=>match.Live && !match.DotaGame) ||
+            pendingDotaStarts.Values.Any(starts=>starts>=now-DotaDelayWindow && starts<=now.AddMinutes(35)))
+            tasks.Add(Update(dota,()=>ReadDota(now,!fastOnly),publish));
+        await Task.WhenAll(tasks.ToArray());
+        if(fastOnly)return;
+        bool pruned=false;
+        foreach(var key in sent.Where(pair=>pair.Value<now.AddDays(-1)).Select(pair=>pair.Key).ToArray()) {
+            sent.Remove(key);
+            pruned=true;
+        }
+        if(pruned)SaveState();
     }
 
     async Task Update(Feed feed,Func<Task<ScheduledMatch[]>> fetch,Action publish) {
+        if(feed.Refreshing)return;
+        feed.Refreshing=true;
         try {
+            var previous=feed.Matches;
             var matches=await fetch();
             var now=DateTimeOffset.UtcNow;
             if(feed==dota)AcceptDotaSnapshot(matches,now);
             else feed.Accept(matches,now);
+            await CheckScores(feed,previous,now);
         } catch(HttpRequestException) { feed.Failed=true; }
           catch(TaskCanceledException) { feed.Failed=true; }
           catch(InvalidOperationException) { feed.Failed=true; }
           catch(ArgumentException) { feed.Failed=true; }
+        finally { feed.Refreshing=false; }
         publish();
     }
 

@@ -21,7 +21,6 @@ sealed class MatchNotice : Form {
     readonly Timer animation=new Timer {Interval=20};
     readonly Stopwatch elapsed=new Stopwatch();
     readonly Label title=new Label {AutoSize=true};
-    readonly Label detail=new Label {AutoSize=true};
     readonly FlowLayoutPanel teams=new FlowLayoutPanel {AutoSize=true,WrapContents=true,Margin=new Padding(0)};
     readonly Panel stripe=new Panel {Width=3,Dock=DockStyle.Left};
     readonly Button close=new Button {Text="×",Size=new Size(26,26),FlatStyle=FlatStyle.Flat,TabStop=false};
@@ -38,11 +37,9 @@ sealed class MatchNotice : Form {
         var content=new FlowLayoutPanel {FlowDirection=FlowDirection.TopDown,WrapContents=false,
             AutoSize=true,MaximumSize=new Size(300,0),Location=new Point(12,9)};
         title.Margin=new Padding(0,0,0,4);
-        detail.Margin=new Padding(0,4,0,0);
         teams.MaximumSize=new Size(298,0);
         content.Controls.Add(title);
         content.Controls.Add(teams);
-        content.Controls.Add(detail);
         close.AccessibleName=Program.Tr("关闭比赛提醒","Dismiss match alert");
         close.FlatAppearance.BorderSize=0;
         close.Location=new Point(ClientSize.Width-close.Width-5,5);
@@ -59,18 +56,19 @@ sealed class MatchNotice : Form {
     }
 
     internal static string Heading(ScheduledMatch match,bool started) {
-        if(Program.English) {
-            if(match.IsDota)return started?"Dota 2 is live":"Dota 2 starts in about 30 min";
-            return started?"Scheduled kickoff":"Kickoff in 30 min";
-        }
-        if(match.IsDota)return started?"Dota 2 已开赛":"Dota 2 预计 30 分钟后开赛";
-        return started?"已到计划开赛时间":"还有 30 分钟开赛";
+        if(match.IsDota)return started?Program.Tr("已开赛","Live"):Program.Tr("约30分钟后开赛","In ~30 min");
+        if(!started)return Program.Tr("30分钟后开赛","In 30 min");
+        return match.Live?Program.Tr("已开赛","Live"):Program.Tr("开赛时间到","Kickoff time");
     }
 
-    internal static string Detail(ScheduledMatch match,bool started) {
-        if(match.IsDota && started)return NameForDisplay(match.Competition);
-        if(Program.English)return NameForDisplay(match.Competition)+"  ·  "+(match.IsDota?"Est. ":"")+match.BeijingTime+" Beijing";
-        return match.Competition+"  ·  "+(match.IsDota?"预计":"")+"北京时间 "+match.BeijingTime;
+    internal static string TeamName(string team) {
+        if(!Program.English && team=="巴塞罗那")return "巴萨";
+        if(!Program.English && team=="皇家马德里")return "皇马";
+        return NameForDisplay(team);
+    }
+
+    internal static string Teams(ScheduledMatch match,string middle) {
+        return TeamName(match.First)+" "+middle+" "+TeamName(match.Second);
     }
 
     internal void Present(ScheduledMatch match,bool started,bool light) {
@@ -81,14 +79,13 @@ sealed class MatchNotice : Form {
         title.Text=Heading(match,started);
         title.ForeColor=accent;
         stripe.BackColor=accent;
-        detail.Text=Detail(match,started);
         close.ForeColor=ForeColor;
         while(teams.Controls.Count>0)teams.Controls[0].Dispose();
         bool dota=match.IsDota;
         AddTeam(match.First,match.FirstMarked,dota);
         teams.Controls.Add(new Label {Text="vs",AutoSize=true,Margin=new Padding(5,1,5,0)});
         AddTeam(match.Second,match.SecondMarked,dota);
-        ClientSize=new Size(ClientSize.Width,Math.Max(80,detail.Parent.PreferredSize.Height+20));
+        ClientSize=new Size(ClientSize.Width,Math.Max(60,teams.Parent.PreferredSize.Height+20));
         elapsed.Restart();
         MoveOrDismiss();
         if(!Visible)Show(panel);
@@ -97,8 +94,8 @@ sealed class MatchNotice : Form {
 
     void AddTeam(string team,bool marked,bool dota) {
         var line=new FlowLayoutPanel {AutoSize=true,WrapContents=false,Margin=new Padding(0,0,0,2)};
-        line.Controls.Add(new Label {Text=NameForDisplay(team),AutoSize=true,MaximumSize=new Size(237,0),Margin=new Padding(0,1,0,0)});
-        if(marked)line.Controls.Add(new Label {Text=dota?"CN":Program.Tr("主队","★"),AutoSize=true,
+        line.Controls.Add(new Label {Text=TeamName(team),AutoSize=true,MaximumSize=new Size(237,0),Margin=new Padding(0,1,0,0)});
+        if(marked)line.Controls.Add(new Label {Text=dota?"CN":"★",AutoSize=true,
             BackColor=dota?Color.FromArgb(165,39,51):Color.FromArgb(8,107,131),ForeColor=Color.White,
             Margin=new Padding(4,0,0,0),Padding=new Padding(3,1,3,1)});
         teams.Controls.Add(line);

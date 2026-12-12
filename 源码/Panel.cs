@@ -153,7 +153,7 @@ internal sealed class PanelWindow : Form
 
 	private readonly Timer matchRefreshTimer = new Timer();
 
-	private readonly Timer dotaStartTimer = new Timer();
+	private readonly Timer liveMatchTimer = new Timer();
 
 	private readonly DesktopPreferences preferences;
 
@@ -426,12 +426,12 @@ internal sealed class PanelWindow : Form
 		{
 			await matchSchedule.Refresh(PublishMatchSchedule);
 		};
-		dotaStartTimer.Interval = 30000;
-		dotaStartTimer.Tick += async delegate
+		liveMatchTimer.Interval = 30000;
+		liveMatchTimer.Tick += async delegate
 		{
-			if (matchRefreshTimer.Interval > dotaStartTimer.Interval && matchSchedule.DotaNeedsFastRefresh(DateTimeOffset.UtcNow))
+			if (matchRefreshTimer.Interval > liveMatchTimer.Interval)
 			{
-				await matchSchedule.RefreshDota(PublishMatchSchedule, false);
+				await matchSchedule.Refresh(PublishMatchSchedule, true);
 			}
 		};
 		sessionDelay.Interval = 100;
@@ -635,7 +635,7 @@ internal sealed class PanelWindow : Form
 							if (preferences.network) networkTimer.Start();
 							agentTimer.Start();
 							if (preferences.matches) matchRefreshTimer.Start();
-							if (preferences.matches) dotaStartTimer.Start();
+							if (preferences.matches) liveMatchTimer.Start();
 							ReadAgentActivity();
 							UpdateMobileData();
 							if (preferences.matches) PublishMatchSchedule();
@@ -722,7 +722,7 @@ internal sealed class PanelWindow : Form
 		base.FormClosed += delegate
 		{
 			matchRefreshTimer.Dispose();
-			dotaStartTimer.Dispose();
+			liveMatchTimer.Dispose();
 			if (matchNotice != null)
 			{
 				matchNotice.Dispose();
@@ -810,12 +810,10 @@ internal sealed class PanelWindow : Form
 				PublishMatchSchedule();
 			}
 		}
-		if (matchNotices.Count == 0 || (matchNotice != null && matchNotice.Visible) || (lastWindowsMatchNotice.IsRunning && lastWindowsMatchNotice.ElapsedMilliseconds < 6500))
+		if ((matchNotices.Count == 0 && matchSchedule.ScoreChanges.Count == 0) || (matchNotice != null && matchNotice.Visible) || (lastWindowsMatchNotice.IsRunning && lastWindowsMatchNotice.ElapsedMilliseconds < MatchNotice.DisplayMilliseconds))
 		{
 			return;
 		}
-		Tuple<ScheduledMatch, bool> tuple = matchNotices.Dequeue();
-		ScheduledMatch item = tuple.Item1;
 		if (matchTray == null)
 		{
 			matchTray = new NotifyIcon
@@ -825,8 +823,16 @@ internal sealed class PanelWindow : Form
 				Visible = true
 			};
 		}
-		matchTray.ShowBalloonTip(6500, MatchNotice.Heading(item, tuple.Item2), MatchNotice.NameForDisplay(item.First) + " vs " + MatchNotice.NameForDisplay(item.Second) + "\n" + MatchNotice.Detail(item, tuple.Item2), ToolTipIcon.Info);
 		lastWindowsMatchNotice.Restart();
+		if (matchSchedule.ScoreChanges.Count > 0)
+		{
+			var change = matchSchedule.ScoreChanges.Dequeue();
+			matchTray.ShowBalloonTip(MatchNotice.DisplayMilliseconds, change.Title, change.Body, ToolTipIcon.Info);
+			return;
+		}
+		Tuple<ScheduledMatch, bool> tuple = matchNotices.Dequeue();
+		ScheduledMatch item = tuple.Item1;
+		matchTray.ShowBalloonTip(MatchNotice.DisplayMilliseconds, MatchNotice.Heading(item, tuple.Item2), MatchNotice.Teams(item, "vs"), ToolTipIcon.Info);
 		if (flag)
 		{
 			if (matchNotice == null)
