@@ -318,6 +318,18 @@ assert(!/weekly-only[^{}]*\.side/.test(mobile));
 assert(lanPanel.includes('safe(renderGrok, data.grok'));
 console.log('PASS: independent agent names, mobile snapshots, weekly-only and sign-out.');
 
+const rider = vm.runInNewContext(part(panel, 'function meteorPhrase(', 'var riderMotion=') +
+    '({ phrase: meteorPhrase, cadence: meteorCadence })');
+assert.equal(rider.phrase(null), '');
+assert.equal(rider.cadence(null), 0);
+assert.equal(rider.cadence(0), 0);
+for (let n = 0; n <= 100; n++) {
+    assert.equal(rider.phrase(n), n === 0 ? '歇一歇' : n <= 30 ? '稳稳骑' : n < 70 ? '匀速蹬' : '站起来蹬');
+    if (n) assert(rider.cadence(n) > rider.cadence(n - 1));
+}
+assert(!read('panel.css').includes('.has-snapshot .reset-probability'));
+console.log('PASS: forecast rider labels, speed and common rail height.');
+
 // Legacy iPad Safari JS & CSS compatibility guard
 const babelPath = path.resolve(__dirname, '../源码/tablet-build/node_modules/@babel/standalone');
 if (fs.existsSync(babelPath)) {

@@ -117,20 +117,32 @@ header,.mast,.tools,.section,.card-head,.card-head h3,.check-top,.card-foot,.eye
 .claude { --card-surface: #070403; }
 .antigravity { --card-surface: #090702; }
 .grok { --card-surface: #050607; }
+.card.has-forecast .metrics { min-height: 0; padding-bottom: 44px; }
+.card.has-forecast:not(.has-snapshot) .card-foot { margin-top: 65px; }
 .reset-probability:not([hidden]) {
-    position: absolute; left: 21px; right: 21px; bottom: 56px; z-index: 2;
+    position: absolute; left: 21px; right: 21px; bottom: 121px; z-index: 2;
     display: flex; align-items: center; height: 32px; pointer-events: auto;
     font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
 }
 .reset-probability .meteor-canvas {
     flex: 1 1 0; min-width: 0; width: 100%; height: 32px; display: block;
 }
-.reset-probability b {
-    flex: none; padding-left: 10px; background: #020609;
-    font-size: 20px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
-    letter-spacing: -.02em; color: #7eeaff;
+.cards .card.has-forecast .other-account:not([hidden]) { border-top-color: transparent; }
+.reset-probability::before {
+    content: ""; position: absolute; left: 0; right: 65px; top: 50%;
+    height: 1px; background: #394343; z-index: -1;
 }
-.claude .reset-probability b { background: #070403; color: #ffbc94; }
+.meteor-rider { position: absolute; bottom: 19px; width: 110px; height: 52px; pointer-events: none; }
+.meteor-words { position: absolute; bottom: 28px; font-size: 17px; font-weight: 600; white-space: nowrap; }
+.reset-probability b {
+    flex: none; width: 65px; text-align: right; transform: translateY(-5px);
+    font-size: 20px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
+    letter-spacing: -.02em;
+}
+.reset-probability { color: #7eeaff; }
+.claude .reset-probability { color: #ffbc94; }
+.antigravity .reset-probability { color: #fbbc05; }
+.grok .reset-probability { color: #e4edf2; }
 .reset-probability[data-stale="true"] { opacity: .65; }
 .other-account:not([hidden]) {
     --snapshot-surface: #0b1518; --snapshot-edge: #27383c;
@@ -317,8 +329,11 @@ html[data-theme="light"], [data-theme="light"] body, [data-theme="light"] main {
 [data-theme="light"] .battery-cell::after {
     background: repeating-linear-gradient(to top, transparent 0, transparent calc(20% - 1px), rgba(32,60,74,.20) calc(20% - 1px), rgba(32,60,74,.20) 20%);
 }
-[data-theme="light"] .reset-probability b { background: #f4fbfd; color: #096f8a; }
-[data-theme="light"] .claude .reset-probability b { background: #fff8f3; color: #9f4a2a; }
+[data-theme="light"] .card .reset-probability::before { background: #bbc8cf; }
+[data-theme="light"] .reset-probability { color: #096f8a; }
+[data-theme="light"] .claude .reset-probability { color: #9f4a2a; }
+[data-theme="light"] .antigravity .reset-probability { color: #815509; }
+[data-theme="light"] .grok .reset-probability { color: #48606d; }
 [data-theme="light"] #weekly, [data-theme="light"] #claudeWeekly, [data-theme="light"] .future-weekly {
     color: #1e2a31; text-shadow: 0 1px rgba(255,255,255,.45);
 }
@@ -472,8 +487,9 @@ html[data-theme="brutal"], [data-theme="brutal"] body, [data-theme="brutal"] mai
 [data-theme="brutal"] #later, [data-theme="brutal"] #claudeLater, [data-theme="brutal"] .future-later {
     color: #222222; font-weight: 700;
 }
-[data-theme="brutal"] .reset-probability b { background: #fff9db; color: #111111; font-weight: 800; }
-[data-theme="brutal"] .claude .reset-probability b { background: #ffeceb; }
+[data-theme="brutal"] .card .reset-probability { color: #111111; }
+[data-theme="brutal"] .card .reset-probability::before { height: 2px; background: #111111; }
+[data-theme="brutal"] .reset-probability b { font-weight: 800; }
 [data-theme="brutal"] .other-account:not([hidden]) {
     border-top: 2px solid #111111; color: #111111;
 }
@@ -532,7 +548,6 @@ html[data-theme="brutal"], [data-theme="brutal"] body, [data-theme="brutal"] mai
 .network-disabled #networkIcon, .network-disabled .check-top, .network-disabled #networkScores,
 .network-disabled .route .origin { display:none; }
 
-.card.has-snapshot .reset-probability:not([hidden]) { bottom:121px; }
 .snapshot-metric[hidden] { display:none; }
 .snapshot-name[data-seen]:not([data-seen=""])::after {
     content:attr(data-seen); display:block; font:500 11px/14px "Microsoft YaHei UI",sans-serif; opacity:.8; letter-spacing:0;

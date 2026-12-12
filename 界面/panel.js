@@ -574,21 +574,177 @@ var meteorPalettes={
         grok:{tail:[17,17,17],glow:[120,136,144],core:[245,248,250]}
     }
 };
+function meteorPhrase(value) {
+    if (value===null) return '';
+    if (value===0) return '歇一歇';
+    return value<=30?'稳稳骑':value<70?'匀速蹬':'站起来蹬';
+}
+function meteorCadence(value) {
+    if (!value) return 0;
+    return value<70 ? .28+2.15*Math.pow(value/100,1.55) : 2.05+(value-70)*.045;
+}
+// Keep the static rail intact. Animate only the small rider canvas on visible cards.
+var riderMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+var riderObserver=window.IntersectionObserver && new IntersectionObserver(function(entries){
+    entries.forEach(function(entry){
+        var rider=entry.target;
+        rider.visible=entry.isIntersecting;
+        if (rider.visible) startRider(rider);
+    });
+});
+function startRider(rider) {
+    if (rider.running || !rider.visible || !rider.rate || riderMotion.matches) return;
+    rider.running=true;
+    var last=0;
+    function frame(now) {
+        if (!rider.visible || !rider.rate || riderMotion.matches) {
+            rider.running=false;
+            return;
+        }
+        if (now-last>=32) {
+            if (riderObserver || rider.offsetWidth) {
+                rider.angle=(rider.angle+Math.min(60,now-last)*.002*Math.PI*rider.rate)%(4*Math.PI);
+                paintRider(rider);
+            }
+            last=now;
+        }
+        requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+}
+function positionRider(badge,value,width,tip,pal,theme) {
+    var rider=badge.querySelector('.meteor-rider'), words=badge.querySelector('.meteor-words');
+    if (rider.angle===undefined) {
+        rider.angle=.45;
+        rider.visible=!riderObserver;
+        if (riderObserver) riderObserver.observe(rider);
+    }
+    rider.rate=meteorCadence(value);
+    rider.hidden=value===null;
+    words.textContent=meteorPhrase(value);
+    if (value===null) return;
+    var x=Math.max(0,Math.min(width-45,tip-39));
+    rider.style.left=(x-65)+'px';
+    // The sprint trail occupies the 65 pixels behind the rear wheel.
+    words.style.left=(value>=70 ? x-65 : x+54)+'px';
+    words.style.transform=value>=70?'translateX(-100%)':'';
+    rider.value=value;
+    rider.ink=getComputedStyle(badge).color;
+    rider.suit=theme==='classic'?'rgb('+pal.core+')':rider.ink;
+    rider.shine='rgb('+pal.glow+')';
+    rider.core='rgb('+pal.core+')';
+    paintRider(rider);
+    startRider(rider);
+}
+var smokeShape=[[-.62,.08,.73],[0,-.42,.91],[.82,.03,.63],[.14,.23,.68]];
+function paintRider(rider) {
+    var g=rider.getContext('2d'), a=rider.angle, f=rider.value/100, speed=Math.pow(f,1.55);
+    var tau=Math.PI*2, sin=Math.sin, cos=Math.cos;
+    var agent=rider.ink, suit=rider.suit, shine=rider.shine, core=rider.core;
+    g.setTransform(2,0,0,2,130,104);
+    g.clearRect(-65,-52,110,52);
+    g.lineCap='round';g.lineJoin='round';
+    function path(color,width,pts,alpha){
+        g.globalAlpha=alpha===undefined?1:alpha;g.strokeStyle=color;g.lineWidth=width;g.beginPath();
+        g.moveTo(pts[0],pts[1]);
+        for(var i=2;i<pts.length;i+=2)g.lineTo(pts[i],pts[i+1]);
+        g.stroke();g.globalAlpha=1;
+    }
+    function dot(color,x,y,r){
+        g.fillStyle=color;g.beginPath();g.arc(x,y,r,0,tau);g.fill();
+    }
+    var sprint=f>=.7?1:0, effort=Math.max(0,(f-.7)/.3);
+    var pump=cos(2*a)*(.2+.28*f+sprint*(.77+.52*effort))*(f?1:0);
+    var sway=sin(a)*sprint*(.9+.7*effort);
+    var hx=17+5.6*sprint+sway, hy=-20.7-4.45*sprint-pump*.65;
+    var sx=23+3.2*f+5.6*sprint+sway, sy=-29+2.5*f-5.4*sprint-pump;
+    if(sprint){
+        g.save();
+        for(var j=0;j<5;j++){
+            var u=(a/(tau*2)+j/5)%1, curl=sin(j*3.8+u*5.2);
+            var px=4-u*(36+13*effort),py=-2-u*u*(14+9*effort)+u*curl*4;
+            var r=(2+u*8)*(.74+.36*effort);
+            g.globalAlpha=(1-u)*(.57+.31*effort);
+            g.fillStyle=shine;g.beginPath();
+            for(var k=0;k<smokeShape.length;k++){
+                var ox=smokeShape[k][0], oy=smokeShape[k][1], s=smokeShape[k][2];
+                g.moveTo(px+(ox+s)*r,py+oy*r);
+                g.arc(px+ox*r,py+oy*r,s*r,0,tau);
+            }
+            g.fill();
+            g.globalAlpha*=.88;
+            g.beginPath();
+            g.arc(px,py-.41*r,.76*r,3.16,5.48);
+            g.strokeStyle=core;g.lineWidth=1.3;g.stroke();
+            g.beginPath();g.arc(px-.62*r,py+.08*r,.72*r,1.85,4.05);
+            g.strokeStyle=agent;g.lineWidth=1;g.stroke();
+        }
+        for(var j=0;j<5;j++){
+            var u=(a/tau+j*.2)%1;
+            var px=6-u*(22+4*j),py=-1-(5+j*1.5)*sin(u*2.8);
+            path(j%2?shine:agent,1.3,[px,py,px+2+3*u,py+1],1-u);
+        }
+        g.restore();
+    }
+    if(f>.38){
+        for(var j=0;j<3;j++){
+            var phase=(a/tau+j*.36)%1, back=7-phase*26, y=-9-6*j-5*sprint;
+            path(j===1?agent:shine,1.35,[back-7-8*speed,y,back,y],sin(phase*Math.PI)*(.14+.52*sprint));
+        }
+    }
+    for(var cx=9;cx<=35;cx+=26){
+        g.beginPath();g.arc(cx,-8,7.65,0,tau);g.lineWidth=1.8;g.strokeStyle=suit;g.stroke();
+        for(var j=0;j<3;j++){
+            var angle=a*1.5+j*tau/3;
+            path(agent,.8,[cx,-8,cx+cos(angle)*6.8,-8+sin(angle)*6.8],.29);
+        }
+        g.beginPath();g.arc(cx,-8,5.9,a*1.5,a*1.5+1.3);g.lineWidth=1;g.strokeStyle=shine;g.stroke();
+        dot(agent,cx,-8,1.4);
+    }
+    // Bend each knee toward the front wheel while the pedals stay opposite.
+    function leg(angle,far){
+        var fx=21+cos(angle)*4.35,fy=-8+sin(angle)*4.35;
+        var dx=fx-hx,dy=fy-hy,d=Math.sqrt(dx*dx+dy*dy);
+        var offset=Math.sqrt(Math.max(0,Math.pow(9.65+1.35*sprint,2)-d*d/4))/d;
+        var kx=(hx+fx)/2+dy*offset,ky=(hy+fy)/2-dx*offset;
+        path(far?agent:suit,far?2.15:2.75,[hx,hy,kx,ky,fx,fy],far ? .65 : 1);
+        path(far?agent:suit,2,[fx-1.1,fy,fx+2.3,fy+.25]);
+    }
+    leg(a+Math.PI,true);
+    path(shine,1.9,[9,-8,17.6,-17.5,30.6,-18.4,21,-8,9,-8]);
+    path(agent,1.8,[16.7,-20,21,-8,30.6,-18.4]);
+    path(agent,1.9,[35,-8,30,-20.2,34.5,-20.2,35.3,-18.3]);
+    path(suit,1.9,[13.8,-20,19,-20]);
+    dot(agent,21,-8,2.1);dot(core,21,-8,1);
+    path(agent,1.3,[21-4.35*cos(a),-8-4.35*sin(a),21+4.35*cos(a),-8+4.35*sin(a)]);
+    path(suit,2.35,[sx,sy,sx+2.5-3.3*sprint,sy+5.2+.65*sprint,34,-20.4]);
+    path(agent,5.4,[hx,hy,sx,sy]);
+    path(shine,1.8,[hx-1,hy-1.9,sx-1,sy-1.4]);
+    path(suit,2.5,[sx,sy,sx+2.1,sy-2.1]);
+    var headX=sx+2.9, headY=sy-4.9;
+    dot(suit,headX,headY,3.55);
+    g.beginPath();g.arc(headX-.25,headY,4,Math.PI-.25,2*Math.PI-.16);
+    g.lineTo(headX+4.9,headY-.55);g.fillStyle=shine;g.fill();
+    path(core,1.1,[headX+.8,headY-.1,headX+3.6,headY-.35]);
+    leg(a,false);
+}
 function drawMeteorRail(canvas, value, agent) {
     if (!canvas) return;
     canvas.meteorState={value:value,agent:agent};
-    var w=Math.max(120,Math.round(canvas.clientWidth || 380)), h=32, k=2;
+    var theme=document.documentElement.getAttribute('data-theme');
+    // Hidden pages have no layout yet. Both pages use the same two-column grid.
+    var w=canvas.clientWidth || (theme==='brutal'?(lanPanel?370:368):372), h=32, k=2;
     canvas.width=w*k; canvas.height=h*k;
     var g=canvas.getContext('2d');
     g.scale(k,k);
     g.clearRect(0,0,w,h);
-    if (value===null || value<=0) return;
-    var theme=document.documentElement.getAttribute('data-theme');
     var set=meteorPalettes[theme==='light'?'light':theme==='brutal'?'brutal':'classic'];
     var pal=set[agent] || set.codex;
     var railEnd=w-8;
     var xHead=Math.max(18, railEnd*(Math.min(100,value)/100));
     var yc=h/2, noseLen=7.5;
+    positionRider(canvas.parentNode,value,w,xHead+noseLen,pal,theme);
+    if (value===null || value<=0) return;
     function rgba(c,a){return 'rgba('+c[0]+','+c[1]+','+c[2]+','+a+')';}
     function buildPath(x0, xh, maxHalf, nose, tailPow) {
         g.beginPath();
@@ -650,6 +806,7 @@ function redrawMeteorForecasts() {
         if (rails[i].meteorState) drawMeteorRail(rails[i],rails[i].meteorState.value,rails[i].meteorState.agent);
     }
 }
+if (riderMotion.addListener) riderMotion.addListener(redrawMeteorForecasts);
 function renderResetForecast(data) {
     var codexBadge=el('codexResetProbability');
     if (!codexBadge) return;
@@ -681,6 +838,7 @@ function renderForecastBadge(badge, data, agent) {
     badge.title=description;
     badge.setAttribute('aria-label',description);
     badge.hidden=false;
+    badge.parentNode.classList.add('has-forecast');
     drawMeteorRail(badge.querySelector('.meteor-canvas'),value,agent);
 }
 if (webview) webview.addEventListener('message',function(e){
@@ -699,7 +857,7 @@ showConnection('checking');
 if (!lanPanel) {
     arrangeAgentCards();
     if (webview) {
-        renderResetForecast({});
+        if (!networkDisabled) renderResetForecast({forecasts:{}});
         var orbToggle=el('showOrb');
         orbToggle.hidden=false;
         orbToggle.onclick=function(){webview.postMessage('showOrb:'+agentOrder[0]);};
