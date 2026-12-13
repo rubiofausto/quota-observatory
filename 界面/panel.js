@@ -329,7 +329,7 @@ function showSnapshot(other, now, prefix) {
     if (panel.title !== tip) panel.title = tip;
 }
 function updateSnapshot(snapshot, now, prefix) {
-    var reset = snapshot.primary && snapshot.primary.resetsAt;
+    var reset = snapshot.primary && (snapshot.primary.resetsAt || QuotaDisplay.estimatedReset(snapshot.primary,now));
     var ids = ['snapshotShort', 'snapshotLong'];
     for (var i = 0; i < ids.length; i++) {
         var id = ids[i], win = i === 0 ? snapshot.primary : snapshot.secondary;

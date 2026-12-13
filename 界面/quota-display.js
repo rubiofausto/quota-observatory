@@ -7,8 +7,9 @@ var QuotaDisplay = (function () {
         return win && finite(win.resetsAt) && win.resetsAt>0 ? win.resetsAt-now/1000 : null;
     }
     function estimatedReset(win,now) {
-        return secondsToReset(win,now)===null && win && finite(win.estimatedResetsAt) &&
-            win.estimatedResetsAt>now/1000 ? win.estimatedResetsAt : null;
+        if(!win || secondsToReset(win,now)!==null || !finite(win.estimatedResetsAt) || win.estimatedResetsAt<=0)return null;
+        // Keep the five-hour deadline with the old reading until a new reading replaces it.
+        return win.windowDurationMins===300 || win.estimatedResetsAt>now/1000 ? win.estimatedResetsAt : null;
     }
     function remaining(win,cached,now) {
         var seconds=secondsToReset(win,now);
@@ -16,8 +17,11 @@ var QuotaDisplay = (function () {
             ? Math.max(0,Math.min(100,100-win.usedPercent)) : null;
     }
     function awaitingReading(win,now) {
+        if(!win || win.windowDurationMins!==300)return false;
         var seconds=secondsToReset(win,now);
-        return seconds!==null && seconds<=0 && win.windowDurationMins===300;
+        if(seconds!==null)return seconds<=0;
+        var estimate=estimatedReset(win,now);
+        return estimate!==null && estimate<=now/1000;
     }
     function shortRemaining(win,cached,now) {
         return awaitingReading(win,now)?100:remaining(win,cached,now);

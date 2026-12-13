@@ -307,6 +307,7 @@ sealed class FloatingQuotaWindow : Form
 
     static double? Available(IDictionary<string,object> window,DateTimeOffset now,bool cached,bool fiveHour=false) {
         var reset=Number(Field(window,"resetsAt"));
+        if(fiveHour && !(reset>0))reset=Number(Field(window,"estimatedResetsAt"));
         if(reset.HasValue && reset.Value>0 && reset.Value<=now.ToUnixTimeSeconds()) {
             if(fiveHour)return 100;
             if(!cached)return null;

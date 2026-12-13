@@ -180,23 +180,40 @@ assert(phone.context.el('claudeShortReset').estimateIcon && phone.context.el('cl
 now = expectedReset * 1000;
 desktop.context.updateClaude();
 phone.context.show(mobilePayload(claudeWithEstimates));
-assert.deepEqual([desktop.text('claudeLeft'), desktop.text('claudeWeekly')], [92, '86%']);
-assert.deepEqual([phone.text('claudeShort'), phone.text('claudeWeekly')], [92, '86%']);
-assert.deepEqual([desktop.text('claudeSoon'), desktop.text('claudeLater')], [dash, dash]);
-assert.deepEqual([phone.text('claudeShortReset'), phone.text('claudeReset')], [dash, dash]);
+assert.deepEqual([desktop.text('claudeLeft'), desktop.text('claudeWeekly')], [100, '86%']);
+assert.deepEqual([phone.text('claudeShort'), phone.text('claudeWeekly')], [100, '86%']);
+assert.deepEqual([desktop.text('claudeSoon'), desktop.text('claudeLater')], [estimate, dash]);
+assert.deepEqual([phone.text('claudeShortReset'), phone.text('claudeReset')], [estimate, dash]);
 assert.equal(desktop.text('claudeShortLabel'), '重置');
-assert.match(desktop.context.el('claudeSoon').title, /—$/);
-assert(!desktop.context.el('claudeSoon').estimateIcon && !desktop.context.el('claudeLater').estimateIcon);
-assert(!phone.context.el('claudeShortReset').estimateIcon && !phone.context.el('claudeReset').estimateIcon);
+assert.doesNotMatch(desktop.context.el('claudeSoon').title, /—$/);
+assert(desktop.context.el('claudeSoon').estimateIcon && !desktop.context.el('claudeLater').estimateIcon);
+assert(phone.context.el('claudeShortReset').estimateIcon && !phone.context.el('claudeReset').estimateIcon);
+const cachedClaude = reading({
+    type: 'claude', state: 'waiting', ok: false, cached: true, at: claudeWithEstimates.at,
+    primary: { ...claudeWithEstimates.primary, usedPercent: 41 },
+    secondary: { ...claudeWithEstimates.secondary, usedPercent: 48, estimatedResetsAt: expectedReset + 86400 }
+});
+now += 7 * 3600000;
+deliver(cachedClaude);
+phone.context.show(mobilePayload(cachedClaude));
+assert.deepEqual([desktop.text('claudeLeft'), desktop.text('claudeWeekly'), desktop.text('claudeSoon')], [100, '52%', estimate]);
+assert.deepEqual([phone.text('claudeShort'), phone.text('claudeWeekly'), phone.text('claudeShortReset')], [100, '52%', estimate]);
+const display = desktop.context.QuotaDisplay;
+assert.equal(display.backupReset(cachedClaude,now,true),estimate);
+assert.equal(display.shortRemaining(cachedClaude.primary,true,expectedReset*1000-1),59);
+assert.equal(display.shortRemaining({...cachedClaude.primary,resetsAt:now/1000+60},true,now),59);
+assert.equal(display.shortRemaining({...cachedClaude.primary,estimatedResetsAt:0},true,now),59);
+assert.equal(display.shortRemaining({...cachedClaude.primary,windowDurationMins:60},true,now),59);
 const actualAfterEstimate = reading({
     type: 'claude', state: 'ready',
-    primary: { windowDurationMins: 300, usedPercent: 0, estimatedResetsAt: null },
+    primary: { windowDurationMins: 300, usedPercent: 13, estimatedResetsAt: null },
     secondary: { windowDurationMins: 10080, usedPercent: 18, estimatedResetsAt: null }
 });
 deliver(actualAfterEstimate);
 phone.context.show(mobilePayload(actualAfterEstimate));
-assert.deepEqual([desktop.text('claudeLeft'), desktop.text('claudeWeekly'), desktop.text('claudeSoon')], [100, '82%', dash]);
-assert.deepEqual([phone.text('claudeShort'), phone.text('claudeWeekly'), phone.text('claudeShortReset')], [100, '82%', dash]);
+assert.deepEqual([desktop.text('claudeLeft'), desktop.text('claudeWeekly'), desktop.text('claudeSoon')], [87, '82%', dash]);
+assert.deepEqual([phone.text('claudeShort'), phone.text('claudeWeekly'), phone.text('claudeShortReset')], [87, '82%', dash]);
+assert(!desktop.context.el('claudeSoon').estimateIcon && !phone.context.el('claudeShortReset').estimateIcon);
 now = beforeEstimate;
 
 const snapShortFill = { textContent: '', dataset: {}, style: {} };

@@ -210,6 +210,13 @@ static class QuotaRulesRegression
         var cached=new Map{{"primary",Window(89,300,Now.ToUnixTimeSeconds())},{"cached",true}};
         Check(remaining(cached,Now.AddSeconds(-1))==11,"Floating dial lost the last good reading before reset");
         Check(remaining(cached,Now)==100,"Floating dial did not reach 100 at five-hour reset");
+        var predicted=Window(41,300,0);
+        predicted["resetsAt"]=null;
+        predicted["estimatedResetsAt"]=Now.ToUnixTimeSeconds();
+        cached["primary"]=predicted;
+        Check(remaining(cached,Now.AddSeconds(-1))==59 && remaining(cached,Now)==100,"Missed estimated five-hour reset");
+        predicted["resetsAt"]=Now.AddMinutes(5).ToUnixTimeSeconds();
+        Check(remaining(cached,Now)==59,"An estimate overrode an exact five-hour reset");
         cached["primary"]=Window(89,60,Now.ToUnixTimeSeconds());
         Check(remaining(cached,Now)==null,"A non-five-hour window was treated as five-hour quota");
         var onlyWeek=new Map{{"weeklyOnly",true},{"secondary",Window(36,10080,Now.AddDays(1).ToUnixTimeSeconds())}};
