@@ -365,9 +365,9 @@ sealed class FloatingQuotaWindow : Form
     internal static string Describe(IDictionary<string,object> data,DateTimeOffset now) {
         var lines=new List<string>();
         var fiveText=ResetText(Reset(Window(data,300)),now,false);
-        if(fiveText!=null)lines.Add("5h · "+fiveText);
+        if(fiveText!=null)lines.Add(Program.Tr("5 小时","5 hours")+"\t"+fiveText);
         var weekText=ResetText(Reset(Window(data,10080)),now,true);
-        if(weekText!=null)lines.Add(Program.Tr("周 · ","Week · ")+weekText);
+        if(weekText!=null)lines.Add(Program.Tr("本周","Week")+"\t"+weekText);
         if(lines.Count==0)lines.Add(Program.Tr("暂无重置时间","No reset time"));
         return String.Join("\n",lines);
     }
@@ -380,21 +380,19 @@ sealed class FloatingQuotaWindow : Form
     static string ResetText(double? reset,DateTimeOffset now,bool week) {
         if(!(reset>now.ToUnixTimeSeconds()))return null;
         var minutes=(long)Math.Ceiling((reset.Value-now.ToUnixTimeSeconds())/60);
-        if(week) {
-            long days=minutes/1440,hours=minutes%1440/60;
-            var span=days>0?days+"d"+hours+"h":hours>0?hours+"h":minutes+"m";
-            return Program.Tr(span+" 后","in "+span);
-        }
-        if(minutes<60)return Program.Tr(minutes+" 分钟后","in "+minutes+"m");
-        var h=Math.Round(minutes/60.0,MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
-        return Program.Tr(h+" 小时后","in "+h+"h");
+        if(minutes<60)return Program.Tr(minutes+" 分钟后","in "+minutes+" min");
+        long days=minutes/1440,hours=week?minutes%1440/60:(long)Math.Round(minutes/60.0,MidpointRounding.AwayFromZero);
+        if(!week || days==0)return Program.Tr(hours+" 小时后","in "+hours+" h");
+        return Program.Tr(days+" 天"+(hours>0?" "+hours+" 小时":"")+"后","in "+days+" d"+(hours>0?" "+hours+" h":""));
     }
 
     sealed class QuotaHint : Form
     {
-        string[] lines=new string[0];
+        string[][] rows=new string[0][];
         Palette palette;
         Font font;
+        int labelWidth, rowHeight;
+        float unit;
 
         internal QuotaHint() {
             FormBorderStyle=FormBorderStyle.None;
@@ -416,20 +414,32 @@ sealed class FloatingQuotaWindow : Form
         }
 
         internal void Set(string text,Palette colors,float scale) {
-            scale*=1.4f;
-            lines=(text??"").Split('\n');
+            unit=scale*=1.4f;
             palette=colors;
             if(font!=null)font.Dispose();
             font=new Font("Microsoft YaHei UI",12*scale,GraphicsUnit.Pixel);
-            int width=0,height=0;
-            foreach(var line in lines) {
-                var size=TextRenderer.MeasureText(line,font,Size.Empty,TextFormatFlags.NoPadding);
-                width=Math.Max(width,size.Width);
-                height+=size.Height+(int)Math.Round(3*scale);
+            var lines=(text??"").Split('\n');
+            rows=new string[lines.Length][];
+            int valueWidth=0;
+            labelWidth=0;
+            rowHeight=0;
+            for(var i=0;i<lines.Length;i++) {
+                rows[i]=lines[i].Split('\t');
+                var label=Measure(rows[i][0]);
+                labelWidth=Math.Max(labelWidth,label.Width);
+                rowHeight=Math.Max(rowHeight,label.Height);
+                if(rows[i].Length>1)valueWidth=Math.Max(valueWidth,Measure(rows[i][1]).Width);
             }
-            ClientSize=new Size(width+(int)Math.Round(20*scale),height+(int)Math.Round(9*scale));
+            var gap=valueWidth>0?(int)Math.Round(18*scale):0;
+            var pad=(int)Math.Round(11*scale);
+            ClientSize=new Size(pad*2+labelWidth+gap+valueWidth,
+                (int)Math.Round(14*scale)+rows.Length*rowHeight+(rows.Length-1)*(int)Math.Round(5*scale));
             BackColor=palette.Body;
             using(var outline=Rounded(new RectangleF(0,0,Width,Height),16*scale))Region=new Region(outline);
+        }
+
+        Size Measure(string text) {
+            return TextRenderer.MeasureText(text,font,Size.Empty,TextFormatFlags.NoPadding);
         }
 
         static GraphicsPath Rounded(RectangleF box,float diameter) {
@@ -444,13 +454,16 @@ sealed class FloatingQuotaWindow : Form
 
         protected override void OnPaint(PaintEventArgs e) {
             if(palette==null)return;
-            var scale=font.Size/12;
-            var y=(int)Math.Round(6*scale);
-            for(var i=0;i<lines.Length;i++) {
-                var color=i==0 && lines.Length>1?palette.Middle:Color.White;
-                TextRenderer.DrawText(e.Graphics,lines[i],font,new Point((int)Math.Round(10*scale),y),color,
+            var scale=unit;
+            var pad=(int)Math.Round(11*scale);
+            var y=(int)Math.Round(7*scale);
+            foreach(var row in rows) {
+                TextRenderer.DrawText(e.Graphics,row[0],font,new Point(pad,y),row.Length>1?palette.Middle:Color.White,
                     TextFormatFlags.NoPadding);
-                y+=TextRenderer.MeasureText(lines[i],font,Size.Empty,TextFormatFlags.NoPadding).Height+(int)Math.Round(3*scale);
+                if(row.Length>1)
+                    TextRenderer.DrawText(e.Graphics,row[1],font,new Rectangle(pad,y,Width-2*pad,rowHeight),Color.White,
+                        TextFormatFlags.NoPadding|TextFormatFlags.Right);
+                y+=rowHeight+(int)Math.Round(5*scale);
             }
             e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
             var inset=Math.Max(1,scale)/2;
