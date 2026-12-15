@@ -62,7 +62,6 @@ sealed class FloatingQuotaWindow : Form
         AutoScaleMode=AutoScaleMode.None;
         ShowInTaskbar=false;
         TopMost=true;
-        Cursor=Cursors.SizeAll;
         DoubleBuffered=true;
         paintTimer.Tick+=(sender,e)=>{
             if(glow.ElapsedMilliseconds>=560)glow.Reset();
