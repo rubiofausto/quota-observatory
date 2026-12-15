@@ -81,7 +81,7 @@ sealed partial class MatchSchedule {
     internal MatchSchedule(string statePath=null) {
         this.statePath=statePath;
         followsPath=statePath==null?null:Path.Combine(Path.GetDirectoryName(statePath),"match-follows.json");
-        follows=MatchFollows.Load(followsPath,statePath==null || File.Exists(statePath));
+        follows=MatchFollows.Load(followsPath);
         SelectTeams();
         LoadState();
     }

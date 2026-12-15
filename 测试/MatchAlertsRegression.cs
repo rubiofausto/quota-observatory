@@ -86,7 +86,15 @@ sealed class MatchAlertsRegression : HttpMessageHandler {
     void Run(Assembly app,string temp) {
         var type=app.GetType("MatchSchedule",true);
         type.GetField("Client",BindingFlags.Static|BindingFlags.NonPublic).SetValue(null,new HttpClient(this));
-        var schedule=Activator.CreateInstance(type,Private,null,new object[]{null},null);
+        // Each test schedule starts from its own folder with explicit follows; there are no preset teams.
+        Func<object> fresh=()=>{
+            var dir=Path.Combine(temp,Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            var teams=new[]{"巴塞罗那","皇家马德里","XG"};
+            File.WriteAllText(Path.Combine(dir,"match-follows.json"),Json.Serialize(new {stars=teams,bells=teams,leagues=new string[0],types=new[]{"early","start","goal","series"}}));
+            return Activator.CreateInstance(type,Private,null,new object[]{Path.Combine(dir,"match-reminders.json")},null);
+        };
+        var schedule=fresh();
         var alerts=type.GetField("ScoreChanges",Private).GetValue(schedule);
         var refresh=type.GetMethod("Refresh",Private);
         Action<bool,string> check=(fast,expected)=>{
@@ -122,7 +130,7 @@ sealed class MatchAlertsRegression : HttpMessageHandler {
         check(true,"XG 3:0 Team B / Dota 2 大比分");
         check(true,"");
         // Reset only the test process. Begin with both sources healthy, then switch in both directions.
-        schedule=Activator.CreateInstance(type,Private,null,new object[]{null},null);
+        schedule=fresh();
         alerts=type.GetField("ScoreChanges",Private).GetValue(schedule);
         backupReads=0; football=series="0";
         check(false,"");
@@ -158,7 +166,7 @@ sealed class MatchAlertsRegression : HttpMessageHandler {
         check(true,"");
         if(state("football").Split(new[]{"2 - 0"},StringSplitOptions.None).Length!=2)
             throw new Exception("Mixed providers duplicated a fixture");
-        schedule=Activator.CreateInstance(type,Private,null,new object[]{null},null);
+        schedule=fresh();
         alerts=type.GetField("ScoreChanges",Private).GetValue(schedule);
         primaryDown=true; barcaDown=false; series="1"; football="0";
         check(false,"");
@@ -180,7 +188,7 @@ sealed class MatchAlertsRegression : HttpMessageHandler {
         if(!preferences().Contains("\"stars\":[]"))throw new Exception("New user inherited personal teams");
         File.WriteAllText(path,"{}");
         schedule=reload();
-        if(!preferences().Contains("\"stars\":[\"巴塞罗那\""))throw new Exception("Legacy follows lost");
+        if(!preferences().Contains("\"stars\":[]"))throw new Exception("Old state file seeded preset teams");
         choose(none,none,new[]{"西甲","中国赛区"},new[]{"start","goal","series"});
         football="0";series="0";
         check(false,"");
@@ -207,7 +215,7 @@ sealed class MatchAlertsRegression : HttpMessageHandler {
         check(false,"");
         if(!preferences().Contains("\"stars\":[]") || state("football").Contains("巴塞罗那") || state("dota").Contains("XG"))
             throw new Exception("Empty choice was not preserved");
-        Console.WriteLine("PASS: first run, legacy choices, competitions, regions, saved alerts, final only and clear all.");
+        Console.WriteLine("PASS: first run, no preset teams, competitions, regions, saved alerts, final only and clear all.");
         Console.WriteLine("PASS: BBC/Hawk failover, reversed series, offline cache, lagging recovery and mixed sources.");
         Console.WriteLine("PASS: background goals, scorer, rapid goals, deduplication, missing data, corrections, Dota series, final and kill filtering.");
     }

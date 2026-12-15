@@ -10,9 +10,8 @@ sealed class MatchFollows {
     public string[] leagues {get;set;}
     public string[] types {get;set;}
 
-    internal static MatchFollows Defaults(bool legacy) {
-        var names=legacy?new[]{"巴塞罗那","皇家马德里","曼城","XG","Tidebound","Yakult Brothers","Team Resilience"}:new string[0];
-        return new MatchFollows {stars=names,bells=names,leagues=new string[0],types=new[]{"early","start","goal","series"}};
+    internal static MatchFollows Defaults() {
+        return new MatchFollows {stars=new string[0],bells=new string[0],leagues=new string[0],types=new[]{"early","start","goal","series"}};
     }
 
     static MatchFollows Parse(string json) {
@@ -26,14 +25,13 @@ sealed class MatchFollows {
         return f;
     }
 
-    internal static MatchFollows Load(string path,bool legacy) {
+    internal static MatchFollows Load(string path) {
         if(path!=null && File.Exists(path)) {
             try { return Parse(File.ReadAllText(path)); }
             catch(IOException) {} catch(UnauthorizedAccessException) {}
             catch(ArgumentException) {} catch(InvalidOperationException) {}
-            return Defaults(false);
         }
-        return Defaults(legacy);
+        return Defaults();
     }
 
     internal static void Save(string path,string json) {

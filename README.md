@@ -36,7 +36,7 @@
 - **联网检测和重置预报**　访问 ip.net.coffee、claude.ai、IPPure 和 UsageReset。这些服务会看到访问请求的网络地址。评分和预报仅供参考。
 - **iPhone / iPad 看板**　开启前请阅读下方的局域网说明。
 
-默认在主屏幕打开，无需指定显卡。蓝牙电量取决于 Windows 和设备上报情况。USB 接收器仅适配部分型号，例如 Razer DeathAdder V2 X HyperSpeed 和迈从 K99 V2。
+默认在主屏幕打开，无需指定显卡。蓝牙电量取决于 Windows 和设备上报情况。USB 接收器目前只适配以下型号：Razer DeathAdder V2 X HyperSpeed、迈从 K99 V2。
 
 ## 连接 iPhone 和 iPad
 
