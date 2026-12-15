@@ -186,11 +186,13 @@ sealed class FloatingQuotaWindow : Form
             graphics.DrawEllipse(arc,ring);
             if(ringValue.HasValue) {
                 var sweep=(float)(3.6*ringValue.Value);
-                for(float angle=0;angle<sweep;angle+=3) {
+                for(float angle=0;sweep>=1 && angle<sweep;angle+=3) {
+                    var length=sweep-angle<4?sweep-angle:3.4f;
                     var progress=angle/Math.Max(1,sweep);
                     arc.Color=progress<.44f?Mix(palette.Start,palette.Middle,progress/.44f)
                         :Mix(palette.Middle,palette.End,(progress-.44f)/.56f);
-                    graphics.DrawArc(arc,ring,-90+angle,Math.Min(3.4f,sweep-angle));
+                    graphics.DrawArc(arc,ring,-90+angle,length);
+                    if(sweep-angle<4)break;
                 }
             }
         }
