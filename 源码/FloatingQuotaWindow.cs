@@ -43,7 +43,8 @@ sealed class FloatingQuotaWindow : Form
     readonly Stopwatch glow = new Stopwatch();
     Bitmap foreground;
     QuotaHint hint;
-    string agent, detail;
+    string agent;
+    IDictionary<string,object> quota;
     double? remaining, weekly;
     bool pressed, dragging;
     Point pressPoint, origin, lastClickPoint;
@@ -100,15 +101,12 @@ sealed class FloatingQuotaWindow : Form
         var now=DateTimeOffset.UtcNow;
         var value=ReadRemaining(data,now);
         var week=ReadWeekly(data,now);
-        var text=Describe(data,value,week,now);
-        if(agent==id && remaining==value && weekly==week && detail==text)return;
-        var ringChanged=agent!=id || remaining!=value || weekly!=week;
+        quota=data;
+        if(hint!=null && hint.Visible)ShowHint();
+        if(agent==id && remaining==value && weekly==week)return;
         agent=id;
         remaining=value;
         weekly=week;
-        detail=text;
-        if(hint!=null && hint.Visible)ShowHint();
-        if(!ringChanged)return;
         ClearForeground();
         BackColor=palette.Body;
         AccessibleName=palette.Name+(value.HasValue?Program.Tr("，5 小时剩余 ",", 5h left: ")+DisplayValue(value.Value)+"%":
@@ -180,9 +178,9 @@ sealed class FloatingQuotaWindow : Form
     void DrawForeground(Graphics graphics,Palette palette) {
         using(var rim=new Pen(Color.FromArgb(56,palette.Rim),.65f))
             graphics.DrawEllipse(rim,1.6f,1.6f,68.8f,68.8f);
-        var ring=new RectangleF(3.4f,3.4f,65.2f,65.2f);
+        var ring=new RectangleF(4,4,64,64);
         var ringValue=weekly??remaining;
-        using(var arc=new Pen(Color.FromArgb(157,70,88,120),2.8f)) {
+        using(var arc=new Pen(Color.FromArgb(157,70,88,120),4.2f)) {
             graphics.DrawEllipse(arc,ring);
             if(ringValue.HasValue) {
                 var sweep=(float)(3.6*ringValue.Value);
@@ -233,7 +231,7 @@ sealed class FloatingQuotaWindow : Form
         if(!Visible || pressed || agent==null)return;
         if(hint==null)hint=new QuotaHint();
         var scale=ClientSize.Width/(float)LogicalSize;
-        hint.Set(detail,palettes[agent],scale);
+        hint.Set(Describe(quota,DateTimeOffset.UtcNow),palettes[agent],scale);
         var area=Screen.FromControl(this).WorkingArea;
         var gap=(int)Math.Round(6*scale);
         var x=Left+Width/2>area.Left+area.Width/2?Left-gap-hint.Width:Right+gap;
@@ -364,27 +362,28 @@ sealed class FloatingQuotaWindow : Form
         return null;
     }
 
-    static string Describe(IDictionary<string,object> data,double? five,double? week,DateTimeOffset now) {
+    internal static string Describe(IDictionary<string,object> data,DateTimeOffset now) {
         var lines=new List<string>();
         var fiveWindow=Window(data,300);
-        if(fiveWindow!=null) {
-            var reset=Number(Field(fiveWindow,"resetsAt"));
-            if(!(reset>0))reset=Number(Field(fiveWindow,"estimatedResetsAt"));
-            lines.Add(Program.Tr("5 小时 ","5h ")+(five.HasValue?DisplayValue(five.Value)+"%":"—")+ResetText(reset,now));
-        }
-        if(week.HasValue)
-            lines.Add(Program.Tr("本周 ","Week ")+DisplayValue(week.Value)+"%"+
-                ResetText(Number(Field(Window(data,10080),"resetsAt")),now));
-        if(lines.Count==0)lines.Add(Program.Tr("暂无额度数据","No quota data"));
+        var fiveReset=Number(Field(fiveWindow,"resetsAt"));
+        if(!(fiveReset>0))fiveReset=Number(Field(fiveWindow,"estimatedResetsAt"));
+        var fiveText=ResetText(fiveReset,now);
+        if(fiveText!=null)lines.Add("5h · "+fiveText);
+        var weekText=ResetText(Number(Field(Window(data,10080),"resetsAt")),now);
+        if(weekText!=null)lines.Add(Program.Tr("周 · ","Week · ")+weekText);
+        if(lines.Count==0)lines.Add(Program.Tr("暂无重置时间","No reset time"));
         return String.Join("\n",lines);
     }
 
     static string ResetText(double? reset,DateTimeOffset now) {
-        if(!(reset>now.ToUnixTimeSeconds()))return "";
-        var local=DateTimeOffset.FromUnixTimeSeconds((long)reset.Value).ToLocalTime();
-        var culture=CultureInfo.GetCultureInfo(Program.Tr("zh-CN","en-US"));
-        var when=local.ToString(local.Date==DateTime.Today?"HH:mm":"ddd HH:mm",culture);
-        return Program.Tr(" · "+when+" 重置"," · resets "+when);
+        if(!(reset>now.ToUnixTimeSeconds()))return null;
+        var minutes=(reset.Value-now.ToUnixTimeSeconds())/60;
+        if(minutes<60) {
+            var m=Math.Max(1,(int)Math.Ceiling(minutes)).ToString(CultureInfo.InvariantCulture);
+            return Program.Tr(m+" 分钟后重置","resets in "+m+"m");
+        }
+        var h=Math.Round(minutes/60,MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
+        return Program.Tr(h+" 小时后重置","resets in "+h+"h");
     }
 
     sealed class QuotaHint : Form
