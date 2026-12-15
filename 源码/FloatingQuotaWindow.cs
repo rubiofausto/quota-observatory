@@ -47,7 +47,9 @@ sealed class FloatingQuotaWindow : Form
     IDictionary<string,object> quota;
     double? remaining, weekly;
     bool pressed, dragging;
-    Point pressPoint, origin, lastClickPoint;
+    Point pressPoint, origin, lastClickPoint, home;
+    InputDock dock;
+    Rectangle? docked;
     long lastClick;
 
     internal FloatingQuotaWindow(Screen screen,string positionFile,Action openPanel) {
@@ -70,7 +72,34 @@ sealed class FloatingQuotaWindow : Form
         Location=ClampPosition(ReadPosition(new Point(area.Right-LogicalSize-28,area.Bottom-LogicalSize-28)));
         ResizeForDpi(GetDpiForWindow(Handle));
         Location=ClampPosition(Location);
+        home=Location;
         SetQuota("codex",null);
+    }
+
+    // 前台是 AI 软件时贴到输入框左侧并居中；没有输入框时回到用户放的位置。
+    void SnapTo(Rectangle? box) {
+        docked=box;
+        if(pressed)return;
+        HideHint();
+        if(!box.HasValue) { Location=ClampPosition(home); return; }
+        var gap=(int)Math.Round(8*Width/(float)LogicalSize);
+        Location=ClampPosition(new Point(box.Value.Left-gap-Width,box.Value.Top+(box.Value.Height-Height)/2));
+    }
+
+    void StopDock() {
+        if(dock!=null) { dock.Dispose(); dock=null; }
+        if(docked.HasValue) { docked=null; Location=ClampPosition(home); }
+    }
+
+    // 吸附时拖开会弹回输入框旁；不吸附时才记住新位置。
+    void EndDrag() {
+        if(docked.HasValue)SnapTo(docked);
+        else SavePosition();
+    }
+
+    void InputMoved(Rectangle? box) {
+        try { if(IsHandleCreated && !IsDisposed)BeginInvoke((Action)(()=>{ if(Visible)SnapTo(box); })); }
+        catch(InvalidOperationException) {}
     }
 
     protected override bool ShowWithoutActivation { get { return true; } }
@@ -78,7 +107,8 @@ sealed class FloatingQuotaWindow : Form
     protected override void WndProc(ref Message message) {
         if(message.Msg==WmDpiChanged) {
             ResizeForDpi((uint)(message.WParam.ToInt64()&0xffff));
-            if(!pressed)Location=ClampPosition(Location);
+            if(docked.HasValue)SnapTo(docked);
+            else if(!pressed)Location=ClampPosition(Location);
             return;
         }
         base.WndProc(ref message);
@@ -131,12 +161,14 @@ sealed class FloatingQuotaWindow : Form
         base.OnVisibleChanged(e);
         if(Visible) {
             Location=ClampPosition(Location);
+            if(dock==null)dock=new InputDock(InputMoved);
             if(SystemInformation.IsMenuAnimationEnabled) {
                 rotation.Start();
                 paintTimer.Start();
             }
         } else {
             HideHint();
+            StopDock();
             paintTimer.Stop();
             rotation.Stop();
             glow.Reset();
@@ -274,7 +306,7 @@ sealed class FloatingQuotaWindow : Form
         pressed=false;
         Capture=false;
         if(dragging) {
-            SavePosition();
+            EndDrag();
             return;
         }
         if(!Region.IsVisible(e.Location)){lastClick=0;return;}
@@ -294,7 +326,7 @@ sealed class FloatingQuotaWindow : Form
         if(!pressed || Capture)return;
         pressed=false;
         lastClick=0;
-        if(dragging)SavePosition();
+        if(dragging)EndDrag();
     }
 
     static bool Nearby(Point a,Point b,Size distance) {
@@ -321,6 +353,7 @@ sealed class FloatingQuotaWindow : Form
 
     void SavePosition() {
         Location=ClampPosition(Location);
+        home=Location;
         try {
             Directory.CreateDirectory(Path.GetDirectoryName(positionFile));
             File.WriteAllText(positionFile,String.Format(CultureInfo.InvariantCulture,"{0},{1}",Left,Top));
@@ -329,6 +362,7 @@ sealed class FloatingQuotaWindow : Form
 
     protected override void Dispose(bool disposing) {
         if(disposing) {
+            if(dock!=null)dock.Dispose();
             paintTimer.Dispose();
             if(hint!=null)hint.Dispose();
             ClearForeground();

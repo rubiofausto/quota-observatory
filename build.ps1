@@ -16,6 +16,9 @@ $sources = Get-ChildItem -LiteralPath (Join-Path $root '源码') -Filter '*.cs' 
 $references = @(
     'System.Net.Http.dll', 'System.Web.Extensions.dll', 'System.IO.Compression.dll'
     (Join-Path $framework 'System.Runtime.dll')
+    (Join-Path $framework 'WPF\UIAutomationClient.dll')
+    (Join-Path $framework 'WPF\UIAutomationTypes.dll')
+    (Join-Path $framework 'WPF\WindowsBase.dll')
     (Join-Path $framework 'System.Runtime.WindowsRuntime.dll')
     (Join-Path $metadata 'Windows.Devices.winmd')
     (Join-Path $metadata 'Windows.Foundation.winmd')
