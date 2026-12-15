@@ -9,17 +9,17 @@ using System.Windows.Automation;
 // 找出前台 AI 软件的输入框位置，供小球吸附。只读位置和大小，不读输入的文字。
 sealed class InputDock : IDisposable
 {
-    // Input 是文本框；Row 是输入框左下角那个按钮（通常是“+”），没有时为空。
+    // Box 是聊天框（文本框加左侧“+”按钮）在没变高时的范围，小球对它上下居中。
     internal sealed class Target
     {
         internal readonly string App;
-        internal readonly Rectangle Input, Row;
-        internal Target(string app,Rectangle input,Rectangle row) { App=app; Input=input; Row=row; }
+        internal readonly Rectangle Box;
+        internal Target(string app,Rectangle box) { App=app; Box=box; }
         public override bool Equals(object other) {
             var target=other as Target;
-            return target!=null && target.App==App && target.Input==Input && target.Row==Row;
+            return target!=null && target.App==App && target.Box==Box;
         }
-        public override int GetHashCode() { return Input.GetHashCode()^Row.GetHashCode(); }
+        public override int GetHashCode() { return Box.GetHashCode(); }
     }
 
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
@@ -39,7 +39,7 @@ sealed class InputDock : IDisposable
     readonly Timer timer;
     IntPtr window;
     AutomationElement input, row;
-    int searched, busy;
+    int searched, busy, resting;
     Target last;
 
     internal InputDock(Action<Target> changed) {
@@ -86,7 +86,7 @@ sealed class InputDock : IDisposable
         Frame value;
         if(!GetWindowRect(foreground,out value))return null;
         var frame=Rectangle.FromLTRB(value.Left,value.Top,value.Right,value.Bottom);
-        if(foreground!=window) { window=foreground; input=null; }
+        if(foreground!=window) { window=foreground; input=null; resting=0; }
         Rectangle box=Rectangle.Empty, plus=Rectangle.Empty;
         if(input!=null) {
             box=Bounds(input);
@@ -95,10 +95,16 @@ sealed class InputDock : IDisposable
         if(input==null || !Fits(box,frame) || row!=null && plus.IsEmpty || unchecked(Environment.TickCount-searched)>1500) {
             searched=Environment.TickCount;
             var root=AutomationElement.FromHandle(foreground);
+            var previous=input;
             input=Search(root,frame,out box);
             row=input==null?null:FindRow(root,box,out plus);
+            if(input==null || previous==null || !input.Equals(previous))resting=0;
         }
-        return input==null?null:new Target(app,box,plus);
+        if(input==null)return null;
+        // 聊天框打字变高时往上长、底边不动；记住它最矮时的高度，小球按这个高度居中，就不会跟着跳。
+        var union=plus.IsEmpty?box:Rectangle.Union(box,plus);
+        if(resting==0 || union.Height<resting)resting=union.Height;
+        return new Target(app,Rectangle.FromLTRB(union.Left,union.Bottom-resting,union.Right,union.Bottom));
     }
 
     // 通用规则：窗口下半部分、可输入、最靠下的那个文本框。

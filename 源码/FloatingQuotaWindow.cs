@@ -79,7 +79,7 @@ sealed class FloatingQuotaWindow : Form
         SetQuota("codex",null);
     }
 
-    // 前台是 AI 软件时贴到输入框外侧、和“+”同一行；没有输入框或用户已拖开时回到用户放的位置。
+    // 前台是 AI 软件时贴到聊天框左外侧、上下居中；没有输入框或用户已拖开时回到用户放的位置。
     void SnapTo(InputDock.Target target) {
         docked=target;
         if(pressed)return;
@@ -88,12 +88,9 @@ sealed class FloatingQuotaWindow : Form
     }
 
     Point DockPoint(InputDock.Target target) {
-        var row=target.Row.IsEmpty?target.Input:target.Row;
-        var left=Math.Min(target.Input.Left,row.Left);
+        var box=target.Box;
         var gap=(int)Math.Round(28*Width/(float)LogicalSize);
-        // 和“+”同一行居中，但底边最多比“+”低一点，不伸出输入框下沿（agy 的“+”贴着框底）。
-        var top=Math.Min(row.Top+(row.Height-Height)/2,row.Bottom+(int)Math.Round(6*Width/(float)LogicalSize)-Height);
-        return new Point(left-gap-Width,top);
+        return new Point(box.Left-gap-Width,box.Top+(box.Height-Height)/2);
     }
 
     void StopDock() {
