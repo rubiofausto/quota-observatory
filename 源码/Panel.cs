@@ -205,8 +205,8 @@ internal sealed class PanelWindow : Form
 
 	private readonly QuotaCache antigravityHistory = CreateQuotaCache("antigravity");
 
-	private readonly QuotaCache grokHistory = CreateQuotaCache("grok");
-
+	private readonly QuotaCache grokHistory = CreateQuotaCache("grok");
+
 	private DateTime lastQuotaAt;
 
 	private FileSystemWatcher accountWatcher;
@@ -1040,7 +1040,7 @@ internal sealed class PanelWindow : Form
 			break;
 		}
 		Dictionary<string, object> data = (Dictionary<string, object>)obj;
-		floatingQuota.SetQuota(text, FloatingQuotaWindow.ReadRemaining(data, DateTimeOffset.UtcNow));
+		floatingQuota.SetQuota(text, data);
 	}
 
 	private void ReadAgentActivity()

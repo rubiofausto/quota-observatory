@@ -221,6 +221,16 @@ static class QuotaRulesRegression
         Check(remaining(cached,Now)==null,"A non-five-hour window was treated as five-hour quota");
         var onlyWeek=new Map{{"weeklyOnly",true},{"secondary",Window(36,10080,Now.AddDays(1).ToUnixTimeSeconds())}};
         Check(remaining(onlyWeek,Now)==64,"Weekly-only floating dial shows a placeholder");
+        var weekOrb=app.GetType("FloatingQuotaWindow",true).GetMethod("ReadWeekly",BindingFlags.Static|BindingFlags.NonPublic);
+        Func<Map,DateTimeOffset,double?> weekly=(quota,now)=>(double?)weekOrb.Invoke(null,new object[]{quota,now});
+        var both=new Map{{"primary",Window(2,300,Now.AddHours(1).ToUnixTimeSeconds())},
+            {"secondary",Window(28,10080,Now.AddDays(2).ToUnixTimeSeconds())}};
+        Check(remaining(both,Now)==98 && weekly(both,Now)==72,"Floating ring mixed five-hour and weekly quota");
+        Check(weekly(new Map{{"primary",Window(2,300,0)}},Now)==null,"Floating ring invented a weekly quota");
+        var expiredWeek=new Map{{"secondary",Window(28,10080,Now.ToUnixTimeSeconds())}};
+        Check(weekly(expiredWeek,Now)==null,"Floating ring kept a weekly reading past its own reset");
+        expiredWeek["cached"]=true;
+        Check(weekly(expiredWeek,Now)==72,"Floating ring dropped the cached weekly reading");
         Console.WriteLine("PASS: account changes, cache fallback, legacy migration, and floating dial expiry.");
     }
 }

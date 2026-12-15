@@ -42,8 +42,9 @@ sealed class FloatingQuotaWindow : Form
     readonly Stopwatch rotation = new Stopwatch();
     readonly Stopwatch glow = new Stopwatch();
     Bitmap foreground;
-    string agent;
-    double? remaining;
+    QuotaHint hint;
+    string agent, detail;
+    double? remaining, weekly;
     bool pressed, dragging;
     Point pressPoint, origin, lastClickPoint;
     long lastClick;
@@ -93,16 +94,26 @@ sealed class FloatingQuotaWindow : Form
         Invalidate();
     }
 
-    internal void SetQuota(string id,double? value) {
+    internal void SetQuota(string id,IDictionary<string,object> data) {
         Palette palette;
         if(id==null || !palettes.TryGetValue(id,out palette))return;
-        if(agent==id && remaining==value)return;
+        var now=DateTimeOffset.UtcNow;
+        var value=ReadRemaining(data,now);
+        var week=ReadWeekly(data,now);
+        var text=Describe(data,value,week,now);
+        if(agent==id && remaining==value && weekly==week && detail==text)return;
+        var ringChanged=agent!=id || remaining!=value || weekly!=week;
         agent=id;
         remaining=value;
+        weekly=week;
+        detail=text;
+        if(hint!=null && hint.Visible)ShowHint();
+        if(!ringChanged)return;
         ClearForeground();
         BackColor=palette.Body;
         AccessibleName=palette.Name+(value.HasValue?Program.Tr("，5 小时剩余 ",", 5h left: ")+DisplayValue(value.Value)+"%":
-            Program.Tr("，5 小时额度暂无数据",", 5h quota unavailable"));
+            Program.Tr("，5 小时额度暂无数据",", 5h quota unavailable"))+
+            (week.HasValue?Program.Tr("，本周剩余 ",", week left: ")+DisplayValue(week.Value)+"%":"");
         if(palette.Glass==null) {
             var path=Path.Combine(Application.StartupPath,"界面","orbs",id+"-glass.png");
             try { using(var image=Image.FromFile(path))palette.Glass=new Bitmap(image); }
@@ -127,6 +138,7 @@ sealed class FloatingQuotaWindow : Form
                 paintTimer.Start();
             }
         } else {
+            HideHint();
             paintTimer.Stop();
             rotation.Stop();
             glow.Reset();
@@ -168,11 +180,12 @@ sealed class FloatingQuotaWindow : Form
     void DrawForeground(Graphics graphics,Palette palette) {
         using(var rim=new Pen(Color.FromArgb(56,palette.Rim),.65f))
             graphics.DrawEllipse(rim,1.6f,1.6f,68.8f,68.8f);
-        var ring=new RectangleF(3.55f,3.55f,64.9f,64.9f);
-        using(var arc=new Pen(Color.FromArgb(157,70,88,120),1.35f)) {
+        var ring=new RectangleF(3.4f,3.4f,65.2f,65.2f);
+        var ringValue=weekly??remaining;
+        using(var arc=new Pen(Color.FromArgb(157,70,88,120),2.8f)) {
             graphics.DrawEllipse(arc,ring);
-            if(remaining.HasValue) {
-                var sweep=(float)(3.6*remaining.Value);
+            if(ringValue.HasValue) {
+                var sweep=(float)(3.6*ringValue.Value);
                 for(float angle=0;angle<sweep;angle+=3) {
                     var progress=angle/Math.Max(1,sweep);
                     arc.Color=progress<.44f?Mix(palette.Start,palette.Middle,progress/.44f)
@@ -204,8 +217,38 @@ sealed class FloatingQuotaWindow : Form
             (int)(from.B+(to.B-from.B)*amount));
     }
 
+    protected override void OnMouseEnter(EventArgs e) {
+        base.OnMouseEnter(e);
+        if(!pressed)ShowHint();
+    }
+
+    protected override void OnMouseLeave(EventArgs e) {
+        base.OnMouseLeave(e);
+        HideHint();
+    }
+
+    void ShowHint() {
+        if(!Visible || pressed || agent==null)return;
+        if(hint==null)hint=new QuotaHint();
+        var scale=ClientSize.Width/(float)LogicalSize;
+        hint.Set(detail,palettes[agent],scale);
+        var area=Screen.FromControl(this).WorkingArea;
+        var gap=(int)Math.Round(6*scale);
+        var x=Left+Width/2>area.Left+area.Width/2?Left-gap-hint.Width:Right+gap;
+        var y=Top+(Height-hint.Height)/2;
+        hint.Location=new Point(Math.Max(area.Left,Math.Min(x,area.Right-hint.Width)),
+            Math.Max(area.Top,Math.Min(y,area.Bottom-hint.Height)));
+        if(!hint.Visible)hint.Show();
+        hint.Invalidate();
+    }
+
+    void HideHint() {
+        if(hint!=null && hint.Visible)hint.Hide();
+    }
+
     protected override void OnMouseDown(MouseEventArgs e) {
         base.OnMouseDown(e);
+        HideHint();
         if(e.Button!=MouseButtons.Left)return;
         origin=Location;
         pressPoint=PointToScreen(e.Location);
@@ -287,6 +330,7 @@ sealed class FloatingQuotaWindow : Form
     protected override void Dispose(bool disposing) {
         if(disposing) {
             paintTimer.Dispose();
+            if(hint!=null)hint.Dispose();
             ClearForeground();
             foreach(var palette in palettes.Values)if(palette.Glass!=null)palette.Glass.Dispose();
         }
@@ -303,6 +347,116 @@ sealed class FloatingQuotaWindow : Form
         if(Equals(Field(data,"weeklyOnly"),true) && Number(Field(secondary,"windowDurationMins"))==10080)
             return Available(secondary,now,cached);
         return null;
+    }
+
+    internal static double? ReadWeekly(IDictionary<string,object> data,DateTimeOffset now) {
+        var week=Window(data,10080);
+        return week==null?null:Available(week,now,Equals(Field(data,"cached"),true));
+    }
+
+    static IDictionary<string,object> Window(IDictionary<string,object> data,int minutes) {
+        foreach(var key in new[]{"primary","secondary"}) {
+            var window=Field(data,key) as IDictionary<string,object>;
+            if(Number(Field(window,"windowDurationMins"))==minutes)return window;
+        }
+        return null;
+    }
+
+    static string Describe(IDictionary<string,object> data,double? five,double? week,DateTimeOffset now) {
+        var lines=new List<string>();
+        var fiveWindow=Window(data,300);
+        if(fiveWindow!=null) {
+            var reset=Number(Field(fiveWindow,"resetsAt"));
+            if(!(reset>0))reset=Number(Field(fiveWindow,"estimatedResetsAt"));
+            lines.Add(Program.Tr("5 小时 ","5h ")+(five.HasValue?DisplayValue(five.Value)+"%":"—")+ResetText(reset,now));
+        }
+        if(week.HasValue)
+            lines.Add(Program.Tr("本周 ","Week ")+DisplayValue(week.Value)+"%"+
+                ResetText(Number(Field(Window(data,10080),"resetsAt")),now));
+        if(lines.Count==0)lines.Add(Program.Tr("暂无额度数据","No quota data"));
+        return String.Join("\n",lines);
+    }
+
+    static string ResetText(double? reset,DateTimeOffset now) {
+        if(!(reset>now.ToUnixTimeSeconds()))return "";
+        var local=DateTimeOffset.FromUnixTimeSeconds((long)reset.Value).ToLocalTime();
+        var culture=CultureInfo.GetCultureInfo(Program.Tr("zh-CN","en-US"));
+        var when=local.ToString(local.Date==DateTime.Today?"HH:mm":"ddd HH:mm",culture);
+        return Program.Tr(" · "+when+" 重置"," · resets "+when);
+    }
+
+    sealed class QuotaHint : Form
+    {
+        string[] lines=new string[0];
+        Palette palette;
+        Font font;
+
+        internal QuotaHint() {
+            FormBorderStyle=FormBorderStyle.None;
+            StartPosition=FormStartPosition.Manual;
+            AutoScaleMode=AutoScaleMode.None;
+            ShowInTaskbar=false;
+            TopMost=true;
+            DoubleBuffered=true;
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override CreateParams CreateParams {
+            get {
+                var parameters=base.CreateParams;
+                parameters.ExStyle|=0x08000080;
+                return parameters;
+            }
+        }
+
+        internal void Set(string text,Palette colors,float scale) {
+            lines=(text??"").Split('\n');
+            palette=colors;
+            if(font!=null)font.Dispose();
+            font=new Font("Microsoft YaHei UI",12*scale,GraphicsUnit.Pixel);
+            int width=0,height=0;
+            foreach(var line in lines) {
+                var size=TextRenderer.MeasureText(line,font,Size.Empty,TextFormatFlags.NoPadding);
+                width=Math.Max(width,size.Width);
+                height+=size.Height+(int)Math.Round(3*scale);
+            }
+            ClientSize=new Size(width+(int)Math.Round(20*scale),height+(int)Math.Round(9*scale));
+            BackColor=palette.Body;
+            using(var outline=Rounded(new RectangleF(0,0,Width,Height),16*scale))Region=new Region(outline);
+        }
+
+        static GraphicsPath Rounded(RectangleF box,float diameter) {
+            var path=new GraphicsPath();
+            path.AddArc(box.Left,box.Top,diameter,diameter,180,90);
+            path.AddArc(box.Right-diameter,box.Top,diameter,diameter,270,90);
+            path.AddArc(box.Right-diameter,box.Bottom-diameter,diameter,diameter,0,90);
+            path.AddArc(box.Left,box.Bottom-diameter,diameter,diameter,90,90);
+            path.CloseFigure();
+            return path;
+        }
+
+        protected override void OnPaint(PaintEventArgs e) {
+            if(palette==null)return;
+            var scale=font.Size/12;
+            var y=(int)Math.Round(6*scale);
+            for(var i=0;i<lines.Length;i++) {
+                var color=i==0 && lines.Length>1?palette.Middle:Color.White;
+                TextRenderer.DrawText(e.Graphics,lines[i],font,new Point((int)Math.Round(10*scale),y),color,
+                    TextFormatFlags.NoPadding);
+                y+=TextRenderer.MeasureText(lines[i],font,Size.Empty,TextFormatFlags.NoPadding).Height+(int)Math.Round(3*scale);
+            }
+            e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
+            var inset=Math.Max(1,scale)/2;
+            using(var border=new Pen(Color.FromArgb(110,palette.Rim),Math.Max(1,scale)))
+            using(var outline=Rounded(new RectangleF(inset,inset,Width-2*inset-1,Height-2*inset-1),16*scale-2*inset))
+                e.Graphics.DrawPath(border,outline);
+        }
+
+        protected override void Dispose(bool disposing) {
+            if(disposing && font!=null)font.Dispose();
+            base.Dispose(disposing);
+        }
     }
 
     static double? Available(IDictionary<string,object> window,DateTimeOffset now,bool cached,bool fiveHour=false) {
