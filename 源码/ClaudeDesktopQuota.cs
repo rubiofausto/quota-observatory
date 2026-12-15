@@ -482,7 +482,29 @@ sealed class ClaudeDesktopQuota
         if(weekly && estimate>0 && estimate<=timestamp)estimate+=period*(1+(timestamp-estimate)/period);
         return estimate>timestamp?estimate:0;
     }
-    public JsonObject Read(int revision) {return Read(revision,Folder(),DesktopStartedAt());}
+    public JsonObject Read(int revision) {
+        var data=Read(revision,Folder(),DesktopStartedAt());
+        var name=account==null?null:CodeAccountName(account);
+        if(name!=null)data["accountName"]=name;
+        return data;
+    }
+    // Claude desktop keeps only the account id. Claude Code's login on this PC stores the
+    // profile name; use it only when it belongs to the same account.
+    static string CodeAccountName(string accountId) {
+        try {
+            var path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".claude.json");
+            var info=new FileInfo(path);
+            if(!info.Exists || info.Length>20*1024*1024)return null;
+            var oauth=Field(new JavaScriptSerializer{MaxJsonLength=Int32.MaxValue}.Deserialize<JsonObject>(File.ReadAllText(path)),
+                "oauthAccount") as JsonObject;
+            if(!String.Equals(Field(oauth,"accountUuid") as string,accountId,StringComparison.OrdinalIgnoreCase))return null;
+            foreach(var key in new[]{"displayName","fullName"}) {
+                var name=Field(oauth,key) as string;
+                if(!String.IsNullOrWhiteSpace(name) && !name.Contains("@"))return name.Trim();
+            }
+        } catch(IOException) {} catch(UnauthorizedAccessException) {} catch(ArgumentException) {} catch(InvalidOperationException) {}
+        return null;
+    }
     internal JsonObject Read(int revision,string folder,DateTime? started) {
         try {
             var config=Path.Combine(folder,"config.json");

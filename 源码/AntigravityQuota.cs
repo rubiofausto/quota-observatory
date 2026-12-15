@@ -112,7 +112,8 @@ static class AntigravityQuota
                     var quota=GeminiLimits(summary,status)??missing;
                     if(quota==missing)quota["state"]="error";
                     quota["cacheScope"]=CodexQuota.AccountKey(account.Trim().ToLowerInvariant());
-                    var displayName=Field(Field(status,"userStatus") as JsonObject,"displayName") as string;
+                    var user=Field(status,"userStatus") as JsonObject;
+                    var displayName=(Field(user,"name") ?? Field(user,"displayName")) as string;
                     if(!String.IsNullOrWhiteSpace(displayName) && !displayName.Contains("@"))quota["accountName"]=displayName.Trim();
                     return quota;
                 }
