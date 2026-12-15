@@ -9,6 +9,19 @@ using System.Windows.Automation;
 // 找出前台 AI 软件的输入框位置，供小球吸附。只读位置和大小，不读输入的文字。
 sealed class InputDock : IDisposable
 {
+    // Input 是文本框；Row 是输入框左下角那个按钮（通常是“+”），没有时为空。
+    internal sealed class Target
+    {
+        internal readonly string App;
+        internal readonly Rectangle Input, Row;
+        internal Target(string app,Rectangle input,Rectangle row) { App=app; Input=input; Row=row; }
+        public override bool Equals(object other) {
+            var target=other as Target;
+            return target!=null && target.App==App && target.Input==Input && target.Row==Row;
+        }
+        public override int GetHashCode() { return Input.GetHashCode()^Row.GetHashCode(); }
+    }
+
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out int processId);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
@@ -18,17 +31,18 @@ sealed class InputDock : IDisposable
     static readonly Condition Inputs=new OrCondition(
         new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit),
         new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.ComboBox));
+    static readonly Condition Buttons=new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Button);
 
-    readonly Action<Rectangle?> changed;
+    readonly Action<Target> changed;
     readonly int self=Process.GetCurrentProcess().Id;
-    readonly Dictionary<int,bool> agents=new Dictionary<int,bool>();
+    readonly Dictionary<int,string> agents=new Dictionary<int,string>();
     readonly Timer timer;
     IntPtr window;
-    AutomationElement input;
+    AutomationElement input, row;
     int searched, busy;
-    Rectangle? last;
+    Target last;
 
-    internal InputDock(Action<Rectangle?> changed) {
+    internal InputDock(Action<Target> changed) {
         this.changed=changed;
         timer=new Timer(Tick,null,0,150);
     }
@@ -39,22 +53,28 @@ sealed class InputDock : IDisposable
             int process;
             var foreground=GetForegroundWindow();
             if(foreground==IntPtr.Zero || GetWindowThreadProcessId(foreground,out process)==0 || process==self)return;
-            var box=!IsIconic(foreground) && IsAgent(process)?Locate(foreground):null;
-            if(box==last)return;
-            last=box;
-            changed(box);
+            var app=IsIconic(foreground)?null:Agent(process);
+            var target=app==null?null:Locate(foreground,app);
+            if(Equals(target,last))return;
+            last=target;
+            changed(target);
         } catch(Exception) {
         } finally { busy=0; }
     }
 
-    bool IsAgent(int id) {
-        bool known;
+    string Agent(int id) {
+        string known;
         if(agents.TryGetValue(id,out known))return known;
         try {
             using(var process=Process.GetProcessById(id)) {
                 switch(process.ProcessName.ToLowerInvariant()) {
-                    case "chatgpt": known=process.MainModule.FileName.IndexOf("\\OpenAI.Codex_",StringComparison.OrdinalIgnoreCase)>=0; break;
-                    case "codex": case "claude": case "antigravity": case "grok bot": case "grokbot": known=true; break;
+                    case "chatgpt":
+                        if(process.MainModule.FileName.IndexOf("\\OpenAI.Codex_",StringComparison.OrdinalIgnoreCase)>=0)known="codex";
+                        break;
+                    case "codex": known="codex"; break;
+                    case "claude": known="claude"; break;
+                    case "antigravity": known="antigravity"; break;
+                    case "grok bot": case "grokbot": known="grok"; break;
                 }
             }
         } catch(Exception) {}
@@ -62,26 +82,31 @@ sealed class InputDock : IDisposable
         return agents[id]=known;
     }
 
-    Rectangle? Locate(IntPtr foreground) {
+    Target Locate(IntPtr foreground,string app) {
         Frame value;
         if(!GetWindowRect(foreground,out value))return null;
         var frame=Rectangle.FromLTRB(value.Left,value.Top,value.Right,value.Bottom);
         if(foreground!=window) { window=foreground; input=null; }
-        var box=Rectangle.Empty;
-        if(input!=null)box=Bounds(input);
-        if(input==null || !Fits(box,frame) || unchecked(Environment.TickCount-searched)>1500) {
-            searched=Environment.TickCount;
-            input=Search(foreground,frame,out box);
+        Rectangle box=Rectangle.Empty, plus=Rectangle.Empty;
+        if(input!=null) {
+            box=Bounds(input);
+            if(row!=null)plus=Bounds(row);
         }
-        return input==null?(Rectangle?)null:box;
+        if(input==null || !Fits(box,frame) || row!=null && plus.IsEmpty || unchecked(Environment.TickCount-searched)>1500) {
+            searched=Environment.TickCount;
+            var root=AutomationElement.FromHandle(foreground);
+            input=Search(root,frame,out box);
+            row=input==null?null:FindRow(root,box,out plus);
+        }
+        return input==null?null:new Target(app,box,plus);
     }
 
     // 通用规则：窗口下半部分、可输入、最靠下的那个文本框。
-    static AutomationElement Search(IntPtr foreground,Rectangle frame,out Rectangle best) {
+    static AutomationElement Search(AutomationElement root,Rectangle frame,out Rectangle best) {
         best=Rectangle.Empty;
         AutomationElement found=null;
         try {
-            foreach(AutomationElement element in AutomationElement.FromHandle(foreground).FindAll(TreeScope.Descendants,Inputs)) {
+            foreach(AutomationElement element in root.FindAll(TreeScope.Descendants,Inputs)) {
                 try {
                     if(!element.Current.IsKeyboardFocusable || element.Current.IsOffscreen)continue;
                     var box=Bounds(element);
@@ -90,6 +115,28 @@ sealed class InputDock : IDisposable
                         found=element;
                         best=box;
                     }
+                } catch(ElementNotAvailableException) {}
+            }
+        } catch(ElementNotAvailableException) {
+        } catch(InvalidOperationException) {}
+        return found;
+    }
+
+    // 输入框左边缘附近、同一行或紧挨下方、最靠上的按钮（Claude/Codex/agy 的“+”）。
+    // 它在聊天框变高时不动，小球对齐它就不会跟着跳，也不会盖住它。
+    static AutomationElement FindRow(AutomationElement root,Rectangle input,out Rectangle best) {
+        best=Rectangle.Empty;
+        AutomationElement found=null;
+        try {
+            foreach(AutomationElement element in root.FindAll(TreeScope.Descendants,Buttons)) {
+                try {
+                    var box=Bounds(element);
+                    if(box.Width<16 || box.Height<16 || box.Width>3*box.Height)continue;
+                    if(Math.Abs(box.Left-input.Left)>2*Math.Max(box.Width,box.Height))continue;
+                    var y=box.Top+box.Height/2;
+                    if(y<input.Top || y>input.Bottom+2*box.Height)continue;
+                    if(!element.Current.IsKeyboardFocusable || element.Current.IsOffscreen)continue;
+                    if(found==null || box.Top<best.Top) { found=element; best=box; }
                 } catch(ElementNotAvailableException) {}
             }
         } catch(ElementNotAvailableException) {

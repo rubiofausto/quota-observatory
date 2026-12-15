@@ -49,7 +49,8 @@ sealed class FloatingQuotaWindow : Form
     bool pressed, dragging;
     Point pressPoint, origin, lastClickPoint, home;
     InputDock dock;
-    Rectangle? docked;
+    InputDock.Target docked;
+    readonly HashSet<string> released=new HashSet<string>();
     long lastClick;
 
     internal FloatingQuotaWindow(Screen screen,string positionFile,Action openPanel) {
@@ -73,31 +74,47 @@ sealed class FloatingQuotaWindow : Form
         ResizeForDpi(GetDpiForWindow(Handle));
         Location=ClampPosition(Location);
         home=Location;
+        try { if(File.Exists(ReleasedFile))released.UnionWith(File.ReadAllText(ReleasedFile).Split(new[]{','},StringSplitOptions.RemoveEmptyEntries)); }
+        catch(IOException) {} catch(UnauthorizedAccessException) {}
         SetQuota("codex",null);
     }
 
-    // 前台是 AI 软件时贴到输入框左侧并居中；没有输入框时回到用户放的位置。
-    void SnapTo(Rectangle? box) {
-        docked=box;
+    // 前台是 AI 软件时贴到输入框外侧、和“+”同一行；没有输入框或用户已拖开时回到用户放的位置。
+    void SnapTo(InputDock.Target target) {
+        docked=target;
         if(pressed)return;
         HideHint();
-        if(!box.HasValue) { Location=ClampPosition(home); return; }
-        var gap=(int)Math.Round(8*Width/(float)LogicalSize);
-        Location=ClampPosition(new Point(box.Value.Left-gap-Width,box.Value.Top+(box.Value.Height-Height)/2));
+        Location=ClampPosition(target==null || released.Contains(target.App)?home:DockPoint(target));
+    }
+
+    Point DockPoint(InputDock.Target target) {
+        var row=target.Row.IsEmpty?target.Input:target.Row;
+        var left=Math.Min(target.Input.Left,row.Left);
+        var gap=(int)Math.Round(28*Width/(float)LogicalSize);
+        return new Point(left-gap-Width,row.Top+(row.Height-Height)/2);
     }
 
     void StopDock() {
         if(dock!=null) { dock.Dispose(); dock=null; }
-        if(docked.HasValue) { docked=null; Location=ClampPosition(home); }
+        if(docked!=null) { docked=null; Location=ClampPosition(home); }
     }
 
-    // 吸附时拖开会弹回输入框旁；不吸附时才记住新位置。
+    // 在 AI 软件里拖开：这个软件不再自动吸附，小球留在用户放的地方；拖回输入框旁边则重新吸附。
     void EndDrag() {
-        if(docked.HasValue)SnapTo(docked);
-        else SavePosition();
+        if(docked!=null) {
+            var near=Nearby(Location,DockPoint(docked),new Size(Width*2,Height*2));
+            if(near)released.Remove(docked.App);
+            else released.Add(docked.App);
+            try { Directory.CreateDirectory(Path.GetDirectoryName(ReleasedFile)); File.WriteAllText(ReleasedFile,String.Join(",",released)); }
+            catch(IOException) {} catch(UnauthorizedAccessException) {}
+            if(near) { SnapTo(docked); return; }
+        }
+        SavePosition();
     }
 
-    void InputMoved(Rectangle? box) {
+    string ReleasedFile { get { return Path.Combine(Path.GetDirectoryName(positionFile),"orb-free.txt"); } }
+
+    void InputMoved(InputDock.Target box) {
         try { if(IsHandleCreated && !IsDisposed)BeginInvoke((Action)(()=>{ if(Visible)SnapTo(box); })); }
         catch(InvalidOperationException) {}
     }
@@ -107,7 +124,7 @@ sealed class FloatingQuotaWindow : Form
     protected override void WndProc(ref Message message) {
         if(message.Msg==WmDpiChanged) {
             ResizeForDpi((uint)(message.WParam.ToInt64()&0xffff));
-            if(docked.HasValue)SnapTo(docked);
+            if(docked!=null)SnapTo(docked);
             else if(!pressed)Location=ClampPosition(Location);
             return;
         }
