@@ -364,25 +364,29 @@ sealed class FloatingQuotaWindow : Form
 
     internal static string Describe(IDictionary<string,object> data,DateTimeOffset now) {
         var lines=new List<string>();
-        var fiveWindow=Window(data,300);
-        var fiveReset=Number(Field(fiveWindow,"resetsAt"));
-        if(!(fiveReset>0))fiveReset=Number(Field(fiveWindow,"estimatedResetsAt"));
-        var fiveText=ResetText(fiveReset,now);
+        var fiveText=ResetText(Reset(Window(data,300)),now,false);
         if(fiveText!=null)lines.Add("5h · "+fiveText);
-        var weekText=ResetText(Number(Field(Window(data,10080),"resetsAt")),now);
+        var weekText=ResetText(Reset(Window(data,10080)),now,true);
         if(weekText!=null)lines.Add(Program.Tr("周 · ","Week · ")+weekText);
         if(lines.Count==0)lines.Add(Program.Tr("暂无重置时间","No reset time"));
         return String.Join("\n",lines);
     }
 
-    static string ResetText(double? reset,DateTimeOffset now) {
+    static double? Reset(IDictionary<string,object> window) {
+        var reset=Number(Field(window,"resetsAt"));
+        return reset>0?reset:Number(Field(window,"estimatedResetsAt"));
+    }
+
+    static string ResetText(double? reset,DateTimeOffset now,bool week) {
         if(!(reset>now.ToUnixTimeSeconds()))return null;
-        var minutes=(reset.Value-now.ToUnixTimeSeconds())/60;
-        if(minutes<60) {
-            var m=Math.Max(1,(int)Math.Ceiling(minutes)).ToString(CultureInfo.InvariantCulture);
-            return Program.Tr(m+" 分钟后重置","resets in "+m+"m");
+        var minutes=(long)Math.Ceiling((reset.Value-now.ToUnixTimeSeconds())/60);
+        if(week) {
+            long days=minutes/1440,hours=minutes%1440/60;
+            var span=days>0?days+"d"+hours+"h":hours>0?hours+"h":minutes+"m";
+            return Program.Tr(span+" 后重置","resets in "+span);
         }
-        var h=Math.Round(minutes/60,MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
+        if(minutes<60)return Program.Tr(minutes+" 分钟后重置","resets in "+minutes+"m");
+        var h=Math.Round(minutes/60.0,MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
         return Program.Tr(h+" 小时后重置","resets in "+h+"h");
     }
 

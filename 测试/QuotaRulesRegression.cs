@@ -231,6 +231,13 @@ static class QuotaRulesRegression
         Check(weekly(expiredWeek,Now)==null,"Floating ring kept a weekly reading past its own reset");
         expiredWeek["cached"]=true;
         Check(weekly(expiredWeek,Now)==72,"Floating ring dropped the cached weekly reading");
+        var describe=app.GetType("FloatingQuotaWindow",true).GetMethod("Describe",BindingFlags.Static|BindingFlags.NonPublic);
+        var estimatedWeek=Window(28,10080,0);
+        estimatedWeek["resetsAt"]=null;
+        estimatedWeek["estimatedResetsAt"]=Now.AddDays(2).AddHours(5).ToUnixTimeSeconds();
+        var hover=(string)describe.Invoke(null,new object[]{new Map{{"primary",Window(2,300,Now.AddHours(2).ToUnixTimeSeconds())},
+            {"secondary",estimatedWeek}},Now});
+        Check(hover=="5h · 2 小时后重置\n周 · 2d5h 后重置","Floating hover card lost the estimated weekly reset: "+hover);
         Console.WriteLine("PASS: account changes, cache fallback, legacy migration, and floating dial expiry.");
     }
 }
