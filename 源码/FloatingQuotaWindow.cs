@@ -412,13 +412,19 @@ sealed class FloatingQuotaWindow : Form
     }
 
     internal static string Describe(IDictionary<string,object> data,DateTimeOffset now) {
+        // 每行：类型（5=5 小时，w=本周）\t剩余百分比\t重置时间。上行 5 小时，下行本周。
         var lines=new List<string>();
-        var fiveText=ResetText(Reset(Window(data,300)),now,false);
-        if(fiveText!=null)lines.Add(Program.Tr("5 小时","5 hours")+"\t"+fiveText);
-        var weekText=ResetText(Reset(Window(data,10080)),now,true);
-        if(weekText!=null)lines.Add(Program.Tr("本周","Week")+"\t"+weekText);
-        if(lines.Count==0)lines.Add(Program.Tr("暂无重置时间","No reset time"));
+        var five=Window(data,300);
+        AddRow(lines,"5",five==null?null:Available(five,now,Equals(Field(data,"cached"),true),true),
+            ResetText(Reset(five),now,false));
+        AddRow(lines,"w",ReadWeekly(data,now),ResetText(Reset(Window(data,10080)),now,true));
+        if(lines.Count==0)lines.Add(Program.Tr("暂无数据","No data"));
         return String.Join("\n",lines);
+    }
+
+    static void AddRow(List<string> lines,string kind,double? left,string reset) {
+        if(!left.HasValue && reset==null)return;
+        lines.Add(kind+"\t"+(left.HasValue?DisplayValue(left.Value)+"%":"—")+"\t"+(reset??""));
     }
 
     static double? Reset(IDictionary<string,object> window) {
@@ -437,7 +443,9 @@ sealed class FloatingQuotaWindow : Form
 
     sealed class QuotaHint : Form
     {
+        static readonly Color WeekColor=Color.FromArgb(185,196,214);
         string[][] rows=new string[0][];
+        Color[] rowColors=new Color[0];
         Palette palette;
         Font font;
         int labelWidth, rowHeight;
@@ -472,8 +480,11 @@ sealed class FloatingQuotaWindow : Form
             int valueWidth=0;
             labelWidth=0;
             rowHeight=0;
+            rowColors=new Color[lines.Length];
             for(var i=0;i<lines.Length;i++) {
-                rows[i]=lines[i].Split('\t');
+                var parts=lines[i].Split('\t');
+                rowColors[i]=parts.Length<3?Color.White:parts[0]=="5"?palette.Middle:WeekColor;
+                rows[i]=parts.Length<3?parts:new[]{parts[1],parts[2]};
                 var label=Measure(rows[i][0]);
                 labelWidth=Math.Max(labelWidth,label.Width);
                 rowHeight=Math.Max(rowHeight,label.Height);
@@ -506,11 +517,11 @@ sealed class FloatingQuotaWindow : Form
             var scale=unit;
             var pad=(int)Math.Round(11*scale);
             var y=(int)Math.Round(7*scale);
-            foreach(var row in rows) {
-                TextRenderer.DrawText(e.Graphics,row[0],font,new Point(pad,y),row.Length>1?palette.Middle:Color.White,
-                    TextFormatFlags.NoPadding);
+            for(var i=0;i<rows.Length;i++) {
+                var row=rows[i];
+                TextRenderer.DrawText(e.Graphics,row[0],font,new Point(pad,y),rowColors[i],TextFormatFlags.NoPadding);
                 if(row.Length>1)
-                    TextRenderer.DrawText(e.Graphics,row[1],font,new Rectangle(pad,y,Width-2*pad,rowHeight),Color.White,
+                    TextRenderer.DrawText(e.Graphics,row[1],font,new Rectangle(pad,y,Width-2*pad,rowHeight),rowColors[i],
                         TextFormatFlags.NoPadding|TextFormatFlags.Right);
                 y+=rowHeight+(int)Math.Round(5*scale);
             }

@@ -237,7 +237,7 @@ static class QuotaRulesRegression
         estimatedWeek["estimatedResetsAt"]=Now.AddDays(2).AddHours(5).ToUnixTimeSeconds();
         var hover=(string)describe.Invoke(null,new object[]{new Map{{"primary",Window(2,300,Now.AddHours(2).ToUnixTimeSeconds())},
             {"secondary",estimatedWeek}},Now});
-        Check(hover=="5 小时\t2 小时后\n本周\t2 天 5 小时后","Floating hover card lost the estimated weekly reset: "+hover);
+        Check(hover=="5\t98%\t2 小时后\nw\t72%\t2 天 5 小时后","Floating hover card lost the estimated weekly reset: "+hover);
         Console.WriteLine("PASS: account changes, cache fallback, legacy migration, and floating dial expiry.");
     }
 }
