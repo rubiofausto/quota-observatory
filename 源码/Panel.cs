@@ -205,8 +205,8 @@ internal sealed class PanelWindow : Form
 
 	private readonly QuotaCache antigravityHistory = CreateQuotaCache("antigravity");
 
-	private readonly QuotaCache grokHistory = CreateQuotaCache("grok");
-
+	private readonly QuotaCache grokHistory = CreateQuotaCache("grok");
+
 	private DateTime lastQuotaAt;
 
 	private FileSystemWatcher accountWatcher;
