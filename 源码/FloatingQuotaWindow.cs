@@ -383,11 +383,11 @@ sealed class FloatingQuotaWindow : Form
         if(week) {
             long days=minutes/1440,hours=minutes%1440/60;
             var span=days>0?days+"d"+hours+"h":hours>0?hours+"h":minutes+"m";
-            return Program.Tr(span+" 后重置","resets in "+span);
+            return Program.Tr(span+" 后","in "+span);
         }
-        if(minutes<60)return Program.Tr(minutes+" 分钟后重置","resets in "+minutes+"m");
+        if(minutes<60)return Program.Tr(minutes+" 分钟后","in "+minutes+"m");
         var h=Math.Round(minutes/60.0,MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
-        return Program.Tr(h+" 小时后重置","resets in "+h+"h");
+        return Program.Tr(h+" 小时后","in "+h+"h");
     }
 
     sealed class QuotaHint : Form
@@ -416,6 +416,7 @@ sealed class FloatingQuotaWindow : Form
         }
 
         internal void Set(string text,Palette colors,float scale) {
+            scale*=1.4f;
             lines=(text??"").Split('\n');
             palette=colors;
             if(font!=null)font.Dispose();
