@@ -91,7 +91,9 @@ sealed class FloatingQuotaWindow : Form
         var row=target.Row.IsEmpty?target.Input:target.Row;
         var left=Math.Min(target.Input.Left,row.Left);
         var gap=(int)Math.Round(28*Width/(float)LogicalSize);
-        return new Point(left-gap-Width,row.Top+(row.Height-Height)/2);
+        // 和“+”同一行居中，但底边最多比“+”低一点，不伸出输入框下沿（agy 的“+”贴着框底）。
+        var top=Math.Min(row.Top+(row.Height-Height)/2,row.Bottom+(int)Math.Round(6*Width/(float)LogicalSize)-Height);
+        return new Point(left-gap-Width,top);
     }
 
     void StopDock() {
