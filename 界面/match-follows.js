@@ -6,9 +6,10 @@
         const open=document.createElement('button');
         open.type='button';
         open.className='match-follow-btn manage-follows';
-        open.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h5m5 0h8M3 17h9m5 0h4"/><circle cx="10" cy="7" r="2.5"/><circle cx="14" cy="17" r="2.5"/></svg><span>管理关注</span>';
+        open.title='管理关注';
+        open.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h5m5 0h8M3 17h9m5 0h4"/><circle cx="10" cy="7" r="2.5"/><circle cx="14" cy="17" r="2.5"/></svg><span>管理</span>';
         const right=page.querySelector('.match-toolbar-right');
-        right.insertBefore(open,right.querySelector('.match-tz'));
+        right.appendChild(open);
 
         const css=document.createElement('link');
         css.rel='stylesheet';

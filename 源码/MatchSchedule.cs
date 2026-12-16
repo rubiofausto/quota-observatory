@@ -14,6 +14,7 @@ sealed class ScheduledMatch {
     internal string Id, Competition, First, Second, FirstLogo, SecondLogo, Score, MatchClock;
     internal bool FirstMarked, SecondMarked, Live, Backup, Finished, Reversed;
     internal string SiteId;
+    internal int Winner;
     internal object BbcGame;
     internal bool IsDota { get { return Id.StartsWith("dota:",StringComparison.Ordinal); } }
     internal bool DotaGame { get { return Live && IsDota && !Id.StartsWith("dota:ps-",StringComparison.Ordinal) && !Id.StartsWith("dota:hawk-",StringComparison.Ordinal); } }
@@ -23,7 +24,7 @@ sealed class ScheduledMatch {
             firstLogo=FirstLogo,secondLogo=SecondLogo,
             firstChina=IsDota && MatchCatalog.Dota["中国赛区"].Contains(First),
             secondChina=IsDota && MatchCatalog.Dota["中国赛区"].Contains(Second),
-            startsAt=Starts.ToUnixTimeMilliseconds(),score=Score,matchClock=MatchClock};
+            startsAt=Starts.ToUnixTimeMilliseconds(),score=Score,matchClock=MatchClock,dota=IsDota,winner=Winner};
     }
 }
 
@@ -87,7 +88,7 @@ sealed partial class MatchSchedule {
     }
 
     internal object Display(DateTimeOffset now) {
-        return new {type="matchSchedule",noFollows=follows.stars.Length==0 && follows.leagues.Length==0,football=football.Display(now),dota=dota.Display(now)};
+        return new {type="matchSchedule",noFollows=follows.stars.Length==0 && follows.leagues.Length==0,football=football.Display(now),dota=dota.Display(now),results=ResultsDisplay(now)};
     }
 
     internal async Task Refresh(Action publish,bool fastOnly=false) {
@@ -100,6 +101,7 @@ sealed partial class MatchSchedule {
             (match.Live || (match.Starts<=now.AddMinutes(1) && match.Starts>=now-DotaDelayWindow))) ||
             pendingDotaStarts.Values.Any(starts=>starts>=now-DotaDelayWindow && starts<=now.AddMinutes(35)))
             tasks.Add(Update(dota,()=>ReadDota(now,!fastOnly),publish));
+        if(!fastOnly)tasks.Add(RefreshResults(now,publish));
         await Task.WhenAll(tasks.ToArray());
         if(fastOnly || retired)return;
         bool pruned=false;

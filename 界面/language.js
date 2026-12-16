@@ -17,11 +17,10 @@ document.addEventListener('DOMContentLoaded',function(){
         '等待 Net.Coffee':'Waiting for Net.Coffee','DNS 检测中':'DNS …','WebRTC 检测中':'WebRTC …','WebRTC UDP 检测中':'Checking WebRTC UDP',
         'IP 纯净度':'IP purity','Claude 环境评分（英文测试环境）':'Claude environment score (English test)',
         '已连接的无线设备':'Connected wireless devices','无线设备电量':'Wireless batteries','未报告电量的设备':'Battery level unavailable',
-        '管理关注':'Manage follows','赛事筛选':'Match filters','全部赛事':'All','⚽ 足球':'⚽ Football','仅看关注':'Following','北京时间':'Beijing time',
-        '正在进行':'Live','实时比分自动刷新':'Scores refresh automatically','正在进行的比赛':'Live matches',
-        '即将开赛焦点预告':'Featured matches','即将开赛 · 焦点预告':'Up next','下一场焦点战':'Featured matches',
-        '后续赛程':'Upcoming','★ 关注球队 · CN 中国战队':'★ Following · CN Chinese team',
-        '正在读取赛程…':'Loading matches…','数据来源：ESPN · OLLO':'Source: ESPN · OLLO'
+        '管理':'Manage','管理关注':'Manage follows','赛事筛选':'Match filters','全部':'All','⚽ 足球':'⚽ Football',
+        '关注':'Following','仅看关注':'Followed only','北京时间':'Beijing time',
+        '正在进行':'Live','正在进行的比赛':'Live matches','战果':'Results','24 小时内':'Last 24 hours',
+        '下一场':'Up next','赛程':'Upcoming','正在读取赛程…':'Loading matches…'
     };
     ['IP 纯净度','Claude 环境评分（英文测试环境）'].forEach(function(label){
         labels[label+' · 检测中']=labels[label]+' · Checking';

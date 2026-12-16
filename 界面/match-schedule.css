@@ -71,8 +71,8 @@
     -webkit-appearance:none;
     appearance:none;
     width:auto;
-    height:34px;
-    padding:0 12px;
+    height:42px;
+    padding:0 14px;
     display:inline-flex;
     align-items:center;
     gap:6px;
@@ -91,18 +91,6 @@
     background:rgba(245,158,11,.15);
     border-color:rgba(245,158,11,.55);
     color:#fbbf24;
-}
-#matchSchedulePage .match-tz {
-    display:inline-flex;
-    align-items:center;
-    height:34px;
-    padding:0 12px;
-    border:1px solid #24333a;
-    border-radius:999px;
-    background:#11191d;
-    color:#8fa5b0;
-    font-size:13px;
-    font-weight:600;
 }
 
 /* Section Headers (Mockup style: colored dot + title + right hint) */
@@ -152,62 +140,91 @@
     list-style:none;
 }
 
-/* Hero Cards: LIVE & NEXT UP (Exact Mockup Architecture) */
-#matchSchedulePage .match-card {
-    position:relative;
-    display:flex;
-    flex-direction:column;
-    gap:14px;
-    padding:14px 20px 12px 24px;
-    border-radius:14px;
-    box-shadow:0 2px 10px rgba(0,0,0,.22);
-    overflow:hidden;
-}
-#matchSchedulePage .match-card::before {
-    content:"";
-    position:absolute;
-    left:0;
-    top:0;
-    bottom:0;
-    width:5px;
-}
-#matchSchedulePage .match-card-live {
-    border:1px solid rgba(244,63,94,.42);
-    background:rgba(244,63,94,.09);
-}
-#matchSchedulePage .match-card-live::before { background:#f43f5e; }
+#matchSchedulePage .match-head-dot.is-past { background:#64748b; }
 
-#matchSchedulePage .match-card-next {
+/* Hero cards: live score and next match. Teams stack symmetrically around the center. */
+#matchSchedulePage .match-hero {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(200px,auto) minmax(0,1fr);
+    align-items:center;
+    column-gap:16px;
+    min-height:128px;
+    padding:16px 24px;
     border:1px solid rgba(20,184,166,.44);
+    border-radius:14px;
     background:rgba(20,184,166,.09);
 }
-#matchSchedulePage .match-card-next::before { background:#14b8a6; }
-#matchSchedulePage .match-card-next.is-imminent { border-color:rgba(244,63,94,.42); }
-#matchSchedulePage .match-card-next.is-imminent::before { background:#f43f5e; }
-
-#matchSchedulePage .match-card-meta {
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    gap:12px;
+#matchSchedulePage .match-hero.is-live {
+    border-color:rgba(244,63,94,.42);
+    background:rgba(244,63,94,.09);
 }
-#matchSchedulePage .match-meta-left {
+#matchSchedulePage .match-hero-team {
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    min-width:0;
+    color:#f4f8fa;
+}
+#matchSchedulePage .match-hero-team .match-team-crest {
+    width:48px;
+    height:48px;
+    margin-bottom:8px;
+    font-size:15px;
+}
+#matchSchedulePage .match-hero-team .match-team-name {
+    position:relative;
+    max-width:100%;
+    font-size:18px;
+    font-weight:700;
+}
+/* The star sits outside the name so the name stays centered under its crest. */
+#matchSchedulePage .match-hero-team .match-mark {
+    position:absolute;
+    top:50%;
+    left:100%;
+    margin:-9px 0 0 6px;
+}
+#matchSchedulePage .match-hero-mid {
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    text-align:center;
+}
+#matchSchedulePage .match-countdown,
+#matchSchedulePage .match-score {
+    color:#2dd4bf;
+    font:800 30px/1 "Segoe UI","Microsoft YaHei UI",sans-serif;
+    font-variant-numeric:tabular-nums;
+    white-space:nowrap;
+}
+#matchSchedulePage .match-countdown i {
+    margin:0 2px;
+    font-size:16px;
+    font-style:normal;
+    font-weight:700;
+}
+#matchSchedulePage .match-hero.is-imminent .match-countdown { color:#fb7185; }
+#matchSchedulePage .match-score {
+    color:#f4f8fa;
+    letter-spacing:.04em;
+}
+#matchSchedulePage .match-hero-meta {
     display:inline-flex;
     align-items:center;
-    gap:8px;
-    min-width:0;
+    margin-top:8px;
+    color:#8fa5b0;
+    font-size:13px;
+    font-weight:600;
+    font-variant-numeric:tabular-nums;
+    white-space:nowrap;
 }
+#matchSchedulePage .match-hero.is-live .match-hero-meta { color:#fb7185; }
 #matchSchedulePage .match-live-dot {
     position:relative;
-    display:inline-flex;
-    width:10px;
-    height:10px;
-    flex:none;
-}
-#matchSchedulePage .match-live-dot i {
-    position:relative;
-    width:10px;
-    height:10px;
+    display:inline-block;
+    width:8px;
+    height:8px;
+    margin-right:6px;
     border-radius:50%;
     background:#f43f5e;
 }
@@ -227,71 +244,115 @@
     0% { transform:scale(.7); opacity:.7; }
     100% { transform:scale(1.9); opacity:0; }
 }
-#matchSchedulePage .match-live-word {
-    color:#fb7185;
-    font-size:14px;
-    font-weight:700;
+
+/* Compact tiles: results and upcoming matches */
+#matchSchedulePage .match-grid {
+    grid-template-columns:repeat(auto-fill,minmax(240px,1fr));
+    gap:12px;
 }
-#matchSchedulePage .match-meta-sep { color:#8fa5b0; }
-#matchSchedulePage .match-next-pill {
-    padding:3px 9px;
-    border-radius:6px;
-    background:#0d9488;
-    color:#ffffff;
-    font-size:13px;
-    font-weight:700;
-    white-space:nowrap;
+#matchSchedulePage .match-tile {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    grid-template-rows:22px 1fr 1fr;
+    row-gap:4px;
+    column-gap:12px;
+    min-height:112px;
+    padding:12px 16px;
+    border:1px solid #24333a;
+    border-radius:12px;
+    background:#11191d;
+    color:#f4f8fa;
+    transition:border-color 120ms ease;
 }
-#matchSchedulePage .match-league {
+#matchSchedulePage .match-tile:hover { border-color:#14b8a6; }
+#matchSchedulePage .match-tile-top {
+    grid-column:1 / 3;
+    grid-row:1;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    min-width:0;
+}
+#matchSchedulePage .match-tile-team {
+    grid-column:1;
+    display:flex;
+    align-items:center;
+    min-width:0;
+}
+#matchSchedulePage .match-tile .is-a { grid-row:2; }
+#matchSchedulePage .match-tile .is-b { grid-row:3; }
+#matchSchedulePage .match-tile-team .match-team-crest {
+    width:26px;
+    height:26px;
+    margin-right:10px;
+    font-size:10px;
+}
+#matchSchedulePage .match-tile-team .match-team-name {
     font-size:15px;
     font-weight:700;
-    color:#f4f8fa;
+}
+#matchSchedulePage .match-tile-team .match-mark { margin-left:6px; }
+#matchSchedulePage .match-tile-score {
+    grid-column:2;
+    align-self:center;
+    min-width:20px;
+    text-align:right;
+    font:800 18px/1 "Segoe UI","Microsoft YaHei UI",sans-serif;
+    font-variant-numeric:tabular-nums;
+}
+#matchSchedulePage .match-tile-kick {
+    grid-column:2;
+    grid-row:2 / 4;
+    align-self:center;
+    color:#2dd4bf;
+    font:800 18px/1 "Segoe UI","Microsoft YaHei UI",sans-serif;
+    font-variant-numeric:tabular-nums;
+}
+#matchSchedulePage .match-tile .is-loser { opacity:.45; }
+#matchSchedulePage .match-tile-date {
+    color:#8fa5b0;
+    font-size:13px;
+    font-weight:600;
+    font-variant-numeric:tabular-nums;
+    white-space:nowrap;
+}
+#matchSchedulePage .match-league-pill {
+    display:inline-block;
+    max-width:100%;
+    height:22px;
+    padding:0 8px;
+    border-radius:6px;
+    background:rgba(16,185,129,.14);
+    color:#34d399;
+    font-size:12px;
+    font-weight:700;
+    line-height:22px;
     white-space:nowrap;
     overflow:hidden;
     text-overflow:ellipsis;
 }
-#matchSchedulePage .match-progress {
-    padding:3px 10px;
-    border-radius:7px;
-    background:rgba(244,63,94,.18);
-    color:#fb7185;
-    font-size:13px;
-    font-weight:700;
-    font-variant-numeric:tabular-nums;
-    white-space:nowrap;
+#matchSchedulePage .match-tile[data-sport="dota"] .match-league-pill {
+    background:rgba(99,102,241,.16);
+    color:#a5b4fc;
 }
-#matchSchedulePage .match-next-kickoff {
-    font-size:14px;
-    font-weight:600;
-    color:#8fa5b0;
-    font-variant-numeric:tabular-nums;
-    white-space:nowrap;
+#matchSchedulePage .match-outcome {
+    flex:none;
+    width:22px;
+    height:22px;
+    border-radius:6px;
+    font-size:12px;
+    font-weight:800;
+    line-height:22px;
+    text-align:center;
 }
+#matchSchedulePage .match-outcome.is-win { background:rgba(16,185,129,.18); color:#34d399; }
+#matchSchedulePage .match-outcome.is-draw { background:rgba(143,165,176,.16); color:#8fa5b0; }
+#matchSchedulePage .match-outcome.is-loss { background:rgba(244,63,94,.18); color:#fb7185; }
 
-/* Centered Tight Matchup Grid */
-#matchSchedulePage .match-matchup {
-    display:grid;
-    grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
-    align-items:center;
-    gap:22px;
-}
-#matchSchedulePage .match-side {
-    display:flex;
-    align-items:center;
-    gap:12px;
-    min-width:0;
-    color:#f4f8fa;
-}
-#matchSchedulePage .match-left { justify-content:flex-end; text-align:right; }
-#matchSchedulePage .match-right { flex-direction:row-reverse; justify-content:flex-end; text-align:left; }
-#matchSchedulePage .match-card .match-side {
-    font-size:23px;
-    font-weight:700;
-}
+/* Shared team pieces */
 #matchSchedulePage .match-team-name {
     display:inline-flex;
     align-items:center;
-    gap:7px;
     min-width:0;
     line-height:1.2;
 }
@@ -302,15 +363,22 @@
     white-space:nowrap;
 }
 #matchSchedulePage .match-team-crest {
-    display:grid;
+    display:-webkit-box;
+    display:-webkit-flex;
+    display:flex;
+    -webkit-box-align:center;
+    -webkit-align-items:center;
     align-items:center;
-    justify-items:center;
+    -webkit-box-pack:center;
+    -webkit-justify-content:center;
+    justify-content:center;
     flex:none;
-    width:50px;
-    height:50px;
     color:#8fa5b0;
-    font-size:14px;
-    font-weight:700;
+    font-weight:800;
+}
+#matchSchedulePage .match-team-crest.is-fallback {
+    border-radius:50%;
+    background:#1c2a30;
 }
 #matchSchedulePage .match-team-crest img {
     display:block;
@@ -318,208 +386,34 @@
     height:100%;
     object-fit:contain;
 }
-
-/* Center Score & Countdown Boxes */
-#matchSchedulePage .match-center {
-    display:grid;
-    justify-items:center;
-    text-align:center;
+#matchSchedulePage .match-mark {
+    display:inline-flex;
+    align-items:center;
     flex:none;
-}
-#matchSchedulePage .match-center-live {
-    min-width:128px;
-    padding:8px 18px;
-    border-radius:12px;
-    border:1px solid rgba(244,63,94,.42);
-    background:#12171b;
-    gap:3px;
-}
-#matchSchedulePage .match-score {
-    color:#f4f8fa;
-    font:800 32px/1.05 "Segoe UI","Microsoft YaHei UI",sans-serif;
-    font-variant-numeric:tabular-nums;
-    letter-spacing:.04em;
     white-space:nowrap;
 }
-#matchSchedulePage .match-score-sub {
-    color:#fb7185;
-    font-size:13px;
-    font-weight:700;
-}
-#matchSchedulePage .match-center-next {
-    min-width:168px;
-    padding:9px 20px;
-    border-radius:12px;
-    border:1px solid rgba(20,184,166,.44);
-    background:#10191d;
-    gap:3px;
-}
-#matchSchedulePage .match-countdown-label {
-    font-size:13px;
-    font-weight:600;
-    color:#8fa5b0;
-    line-height:1;
-}
-#matchSchedulePage .match-countdown {
-    color:#2dd4bf;
-    font:800 30px/1.1 "Segoe UI","Microsoft YaHei UI",sans-serif;
-    font-variant-numeric:tabular-nums;
-    white-space:nowrap;
-}
-#matchSchedulePage .match-card-next.is-imminent .match-countdown {
-    color:#fb7185;
-}
-
-/* Card Footer Note */
-#matchSchedulePage .match-card-foot {
-    padding-top:10px;
-    text-align:center;
-    font-size:13px;
-    font-weight:600;
-    color:#8fa5b0;
-}
-#matchSchedulePage .match-card-live .match-card-foot {
-    border-top:1px solid rgba(244,63,94,.18);
-}
-#matchSchedulePage .match-card-next .match-card-foot {
-    border-top:1px solid rgba(20,184,166,.18);
-}
-
-/* Upcoming Date-Grouped Timeline */
-#matchSchedulePage .match-status {
-    margin:4px 0 8px;
-    font-size:14px;
-    color:#8fa5b0;
-}
-#matchSchedulePage .match-timeline {
-    display:flex;
-    flex-direction:column;
-    gap:14px;
-}
-#matchSchedulePage .match-day-group {
-    display:flex;
-    flex-direction:column;
-    gap:8px;
-}
-#matchSchedulePage .match-day-head {
-    display:flex;
-    align-items:center;
-    gap:10px;
-}
-#matchSchedulePage .match-day-pill {
-    padding:3px 10px;
-    border:1px solid #24333a;
-    border-radius:7px;
-    background:#11191d;
-    color:#8fa5b0;
-    font-size:13px;
-    font-weight:700;
-    font-variant-numeric:tabular-nums;
-    white-space:nowrap;
-}
-#matchSchedulePage .match-day-line {
-    flex:1;
-    height:1px;
-    background:#24333a;
-}
-
-/* Compact Schedule Row (Exact Mockup 5-Column Tight Symmetry) */
-#matchSchedulePage .match-row {
-    display:grid;
-    grid-template-columns:136px minmax(0,1fr) 96px minmax(0,1fr) 76px;
-    align-items:center;
-    gap:12px;
-    min-height:62px;
-    padding:9px 16px;
-    border:1px solid #24333a;
-    border-radius:12px;
-    background:#11191d;
-    box-shadow:0 2px 10px rgba(0,0,0,.22);
-    color:#f4f8fa;
-    transition:border-color 120ms ease;
-}
-#matchSchedulePage .match-row:hover {
-    border-color:#14b8a6;
-}
-#matchSchedulePage .match-row .match-side {
-    font-size:18px;
-    font-weight:600;
-    gap:10px;
-}
-#matchSchedulePage .match-row .match-team-crest {
-    width:36px;
-    height:36px;
-    font-size:12px;
-}
-#matchSchedulePage .match-row-tag {
-    display:flex;
-    align-items:center;
-    min-width:0;
-}
-#matchSchedulePage .match-league-pill {
-    display:inline-block;
-    max-width:100%;
-    padding:4px 10px;
-    border:1px solid rgba(16,185,129,.35);
-    border-radius:7px;
-    background:rgba(16,185,129,.14);
-    color:#34d399;
-    font-size:13px;
-    font-weight:700;
-    white-space:nowrap;
-    overflow:hidden;
-    text-overflow:ellipsis;
-}
-#matchSchedulePage .match-row[data-sport="dota"] .match-league-pill {
-    border-color:rgba(99,102,241,.38);
-    background:rgba(99,102,241,.16);
-    color:#a5b4fc;
-}
-#matchSchedulePage .match-center-row {
-    width:96px;
-    padding:6px 8px;
-    border:1px solid #263840;
-    border-radius:9px;
-    background:#0a1013;
-}
-#matchSchedulePage .match-time {
-    display:block;
-    line-height:1;
-}
-#matchSchedulePage .match-time strong {
-    color:#ffffff;
-    font:800 20px/1.1 "Segoe UI","Microsoft YaHei UI",sans-serif;
-    font-variant-numeric:tabular-nums;
-}
-#matchSchedulePage .match-row-sport {
-    text-align:right;
-    font-size:13px;
-    font-weight:600;
-    color:#8fa5b0;
-    white-space:nowrap;
-}
-
-/* Follow Star & CN Badge */
 #matchSchedulePage .match-star {
     flex:none;
     color:#f59e0b;
-    font-size:16px;
+    font-size:13px;
     line-height:1;
 }
-#matchSchedulePage .match-card .match-star { font-size:20px; }
 #matchSchedulePage .match-badge {
     flex:none;
-    padding:2px 6px;
-    border:1px solid rgba(244,63,94,.45);
-    border-radius:5px;
+    padding:1px 4px;
+    border-radius:4px;
     background:rgba(244,63,94,.18);
     color:#fda4af;
-    font:700 11px/1.15 "Segoe UI","Microsoft YaHei UI",sans-serif;
-    white-space:nowrap;
+    font:800 10px/1.2 "Segoe UI","Microsoft YaHei UI",sans-serif;
+}
+#matchSchedulePage .match-status {
+    margin:0 0 8px;
+    font-size:14px;
+    color:#8fa5b0;
 }
 #matchSchedulePage .match-source {
     display:block;
-    margin-top:12px;
+    margin-top:10px;
     font-size:12px;
     color:#8fa5b0;
     text-align:right;
@@ -551,11 +445,6 @@
     border-color:#f59e0b;
     color:#b45309;
 }
-[data-theme="light"] #matchSchedulePage .match-tz {
-    border:1px solid #d4e2e8;
-    background:#ffffff;
-    color:#546c78;
-}
 [data-theme="light"] #matchSchedulePage .match-section-head h3 {
     color:#16262f;
 }
@@ -572,145 +461,65 @@
 [data-theme="light"] #matchSchedulePage .match-head-hint {
     color:#546c78;
 }
-[data-theme="light"] /* Hero Cards: LIVE & NEXT UP (Exact Mockup Architecture) */
-#matchSchedulePage .match-card {
-    box-shadow:0 1px 3px rgba(20,52,66,.06),0 4px 12px rgba(20,52,66,.05);
+[data-theme="light"] #matchSchedulePage .match-filter-btn[aria-pressed="true"] {
+    background:#0d9488;
+    color:#ffffff;
 }
-[data-theme="light"] #matchSchedulePage .match-card-live {
-    border:1px solid #f0a5b2;
-    background:#fff3f5;
-}
-[data-theme="light"] #matchSchedulePage .match-card-live::before {
-    background:#e11d48;
-}
-[data-theme="light"] #matchSchedulePage .match-card-next {
-    border:1px solid #7dd3c8;
+[data-theme="light"] #matchSchedulePage .match-head-dot.is-past { background:#94a3b8; }
+[data-theme="light"] #matchSchedulePage .match-hero {
+    border-color:#7dd3c8;
     background:#ecfaf8;
 }
-[data-theme="light"] #matchSchedulePage .match-card-next::before {
-    background:#0d9488;
-}
-[data-theme="light"] #matchSchedulePage .match-card-next.is-imminent {
+[data-theme="light"] #matchSchedulePage .match-hero.is-live {
     border-color:#f0a5b2;
+    background:#fff3f5;
 }
-[data-theme="light"] #matchSchedulePage .match-card-next.is-imminent::before {
-    background:#e11d48;
-}
-[data-theme="light"] #matchSchedulePage .match-live-dot i {
-    background:#e11d48;
-}
-[data-theme="light"] #matchSchedulePage .match-live-dot::before {
-    background:#e11d48;
-}
-[data-theme="light"] }
-#matchSchedulePage .match-live-word {
-    color:#be123c;
-}
-[data-theme="light"] #matchSchedulePage .match-meta-sep {
-    color:#546c78;
-}
-[data-theme="light"] #matchSchedulePage .match-league {
-    color:#16262f;
-}
-[data-theme="light"] #matchSchedulePage .match-progress {
-    background:rgba(225,29,72,.12);
-    color:#be123c;
-}
-[data-theme="light"] #matchSchedulePage .match-next-kickoff {
-    color:#546c78;
-}
-[data-theme="light"] #matchSchedulePage .match-side {
-    color:#16262f;
-}
-[data-theme="light"] #matchSchedulePage .match-team-crest {
-    color:#546c78;
-}
-[data-theme="light"] #matchSchedulePage .match-center-live {
-    border:1px solid #f0a5b2;
-    background:#ffffff;
-}
+[data-theme="light"] #matchSchedulePage .match-hero-team,
+[data-theme="light"] #matchSchedulePage .match-tile,
 [data-theme="light"] #matchSchedulePage .match-score {
     color:#16262f;
 }
-[data-theme="light"] #matchSchedulePage .match-score-sub {
-    color:#be123c;
-}
-[data-theme="light"] #matchSchedulePage .match-center-next {
-    border:1px solid #7dd3c8;
-    background:#ffffff;
-}
-[data-theme="light"] #matchSchedulePage .match-countdown-label {
-    color:#546c78;
-}
-[data-theme="light"] #matchSchedulePage .match-countdown {
+[data-theme="light"] #matchSchedulePage .match-countdown,
+[data-theme="light"] #matchSchedulePage .match-tile-kick {
     color:#0f766e;
 }
-[data-theme="light"] #matchSchedulePage .match-card-next.is-imminent .match-countdown {
+[data-theme="light"] #matchSchedulePage .match-hero.is-imminent .match-countdown,
+[data-theme="light"] #matchSchedulePage .match-hero.is-live .match-hero-meta {
     color:#be123c;
 }
-[data-theme="light"] /* Card Footer Note */
-#matchSchedulePage .match-card-foot {
+[data-theme="light"] #matchSchedulePage .match-hero-meta,
+[data-theme="light"] #matchSchedulePage .match-tile-date,
+[data-theme="light"] #matchSchedulePage .match-team-crest,
+[data-theme="light"] #matchSchedulePage .match-status,
+[data-theme="light"] #matchSchedulePage .match-source {
     color:#546c78;
 }
-[data-theme="light"] #matchSchedulePage .match-card-live .match-card-foot {
-    border-top:1px solid rgba(225,29,72,.14);
+[data-theme="light"] #matchSchedulePage .match-live-dot,
+[data-theme="light"] #matchSchedulePage .match-live-dot::before {
+    background:#e11d48;
 }
-[data-theme="light"] #matchSchedulePage .match-card-next .match-card-foot {
-    border-top:1px solid rgba(13,148,136,.16);
-}
-[data-theme="light"] /* Upcoming Date-Grouped Timeline */
-#matchSchedulePage .match-status {
-    color:#546c78;
-}
-[data-theme="light"] #matchSchedulePage .match-day-pill {
-    border:1px solid #d4e2e8;
+[data-theme="light"] #matchSchedulePage .match-tile {
+    border-color:#d4e2e8;
     background:#ffffff;
-    color:#546c78;
+    box-shadow:0 1px 4px rgba(16,38,47,.06);
 }
-[data-theme="light"] #matchSchedulePage .match-day-line {
-    background:#d4e2e8;
-}
-[data-theme="light"] /* Compact Schedule Row (Exact Mockup 5-Column Tight Symmetry) */
-#matchSchedulePage .match-row {
-    border:1px solid #d4e2e8;
-    background:#ffffff;
-    box-shadow:0 1px 3px rgba(20,52,66,.06),0 4px 12px rgba(20,52,66,.05);
-    color:#16262f;
-}
-[data-theme="light"] #matchSchedulePage .match-row:hover {
-    border-color:#0d9488;
-}
+[data-theme="light"] #matchSchedulePage .match-tile:hover { border-color:#0d9488; }
+[data-theme="light"] #matchSchedulePage .match-team-crest.is-fallback { background:#e8eef1; }
 [data-theme="light"] #matchSchedulePage .match-league-pill {
-    border:1px solid #a7e3ce;
     background:#e6f7f1;
     color:#047857;
 }
-[data-theme="light"] #matchSchedulePage .match-row[data-sport="dota"] .match-league-pill {
-    border-color:#c7ccfa;
+[data-theme="light"] #matchSchedulePage .match-tile[data-sport="dota"] .match-league-pill {
     background:#eef0ff;
     color:#4f46e5;
 }
-[data-theme="light"] #matchSchedulePage .match-center-row {
-    border:1px solid #ccdce3;
-    background:#f0f6f8;
-}
-[data-theme="light"] #matchSchedulePage .match-time strong {
-    color:#102530;
-}
-[data-theme="light"] #matchSchedulePage .match-row-sport {
-    color:#546c78;
-}
-[data-theme="light"] /* Follow Star & CN Badge */
-#matchSchedulePage .match-star {
-    color:#d97706;
-}
+[data-theme="light"] #matchSchedulePage .match-outcome.is-win { background:#d9f5ea; color:#059669; }
+[data-theme="light"] #matchSchedulePage .match-outcome.is-draw { background:#eef2f4; color:#546c78; }
+[data-theme="light"] #matchSchedulePage .match-outcome.is-loss { background:#ffe4e9; color:#e11d48; }
+[data-theme="light"] #matchSchedulePage .match-star { color:#f59e0b; }
 [data-theme="light"] #matchSchedulePage .match-badge {
-    border:1px solid #f0a8b3;
-    background:#ffe4e8;
-    color:#be123c;
-}
-[data-theme="light"] #matchSchedulePage .match-source {
-    color:#546c78;
+    background:#ffe4e9;
+    color:#e11d48;
 }
 
 /* Neo-Brutalism Theme Explicit Colors (iOS 9+ Safe) */
@@ -743,11 +552,6 @@
     border-color:#111111;
     color:#111111;
 }
-[data-theme="brutal"] #matchSchedulePage .match-tz {
-    border:1px solid #111111;
-    background:#ffffff;
-    color:#333333;
-}
 [data-theme="brutal"] #matchSchedulePage .match-section-head h3 {
     color:#111111;
 }
@@ -764,160 +568,8 @@
 [data-theme="brutal"] #matchSchedulePage .match-head-hint {
     color:#333333;
 }
-[data-theme="brutal"] /* Hero Cards: LIVE & NEXT UP (Exact Mockup Architecture) */
-#matchSchedulePage .match-card {
-    box-shadow:4px 4px 0 #111111;
-}
-[data-theme="brutal"] #matchSchedulePage .match-card-live {
-    border:1px solid #111111;
-    background:#ffeceb;
-}
-[data-theme="brutal"] #matchSchedulePage .match-card-live::before {
-    background:#ff4757;
-}
-[data-theme="brutal"] #matchSchedulePage .match-card-next {
-    border:1px solid #111111;
-    background:#eaf6ff;
-}
-[data-theme="brutal"] #matchSchedulePage .match-card-next::before {
-    background:#38bdf8;
-}
-[data-theme="brutal"] #matchSchedulePage .match-card-next.is-imminent {
-    border-color:#111111;
-}
-[data-theme="brutal"] #matchSchedulePage .match-card-next.is-imminent::before {
-    background:#ff4757;
-}
-[data-theme="brutal"] #matchSchedulePage .match-live-dot i {
-    background:#ff4757;
-}
-[data-theme="brutal"] #matchSchedulePage .match-live-dot::before {
-    background:#ff4757;
-}
-[data-theme="brutal"] }
-#matchSchedulePage .match-live-word {
-    color:#d91c2b;
-}
-[data-theme="brutal"] #matchSchedulePage .match-meta-sep {
-    color:#333333;
-}
-[data-theme="brutal"] #matchSchedulePage .match-next-pill {
-    background:#ffe14d;
-    color:#111111;
-}
-[data-theme="brutal"] #matchSchedulePage .match-league {
-    color:#111111;
-}
-[data-theme="brutal"] #matchSchedulePage .match-progress {
-    background:#ff4757;
-    color:#ffffff;
-}
-[data-theme="brutal"] #matchSchedulePage .match-next-kickoff {
-    color:#333333;
-}
-[data-theme="brutal"] #matchSchedulePage .match-side {
-    color:#111111;
-}
-[data-theme="brutal"] #matchSchedulePage .match-team-crest {
-    color:#333333;
-}
-[data-theme="brutal"] #matchSchedulePage .match-center-live {
-    border:1px solid #111111;
-    background:#ffffff;
-}
-[data-theme="brutal"] #matchSchedulePage .match-score {
-    color:#111111;
-}
-[data-theme="brutal"] #matchSchedulePage .match-score-sub {
-    color:#d91c2b;
-}
-[data-theme="brutal"] #matchSchedulePage .match-center-next {
-    border:1px solid #111111;
-    background:#ffffff;
-}
-[data-theme="brutal"] #matchSchedulePage .match-countdown-label {
-    color:#333333;
-}
-[data-theme="brutal"] #matchSchedulePage .match-countdown {
-    color:#111111;
-}
-[data-theme="brutal"] #matchSchedulePage .match-card-next.is-imminent .match-countdown {
-    color:#d91c2b;
-}
-[data-theme="brutal"] /* Card Footer Note */
-#matchSchedulePage .match-card-foot {
-    color:#333333;
-}
-[data-theme="brutal"] #matchSchedulePage .match-card-live .match-card-foot {
-    border-top:1px solid rgba(17,17,17,.2);
-}
-[data-theme="brutal"] #matchSchedulePage .match-card-next .match-card-foot {
-    border-top:1px solid rgba(17,17,17,.2);
-}
-[data-theme="brutal"] /* Upcoming Date-Grouped Timeline */
-#matchSchedulePage .match-status {
-    color:#333333;
-}
-[data-theme="brutal"] #matchSchedulePage .match-day-pill {
-    border:1px solid #111111;
-    background:#ffffff;
-    color:#333333;
-}
-[data-theme="brutal"] #matchSchedulePage .match-day-line {
-    background:#111111;
-}
-[data-theme="brutal"] /* Compact Schedule Row (Exact Mockup 5-Column Tight Symmetry) */
-#matchSchedulePage .match-row {
-    border:1px solid #111111;
-    background:#ffffff;
-    box-shadow:4px 4px 0 #111111;
-    color:#111111;
-}
-[data-theme="brutal"] #matchSchedulePage .match-row:hover {
-    border-color:#111111;
-}
-[data-theme="brutal"] #matchSchedulePage .match-league-pill {
-    border:1px solid #111111;
-    background:#6ee7b7;
-    color:#111111;
-}
-[data-theme="brutal"] #matchSchedulePage .match-row[data-sport="dota"] .match-league-pill {
-    border-color:#111111;
-    background:#c4b5fd;
-    color:#111111;
-}
-[data-theme="brutal"] #matchSchedulePage .match-center-row {
-    border:1px solid #111111;
-    background:#ffe14d;
-}
-[data-theme="brutal"] #matchSchedulePage .match-time strong {
-    color:#111111;
-}
-[data-theme="brutal"] #matchSchedulePage .match-row-sport {
-    color:#333333;
-}
-[data-theme="brutal"] /* Follow Star & CN Badge */
-#matchSchedulePage .match-star {
-    color:#d97706;
-}
-[data-theme="brutal"] #matchSchedulePage .match-badge {
-    border:1px solid #111111;
-    background:#ff6b6b;
-    color:#ffffff;
-}
-[data-theme="brutal"] #matchSchedulePage .match-source {
-    color:#333333;
-}
-
-/* Neo-Brutalism Theme Overrides */
 [data-theme="brutal"] #matchSchedulePage .match-filters,
 [data-theme="brutal"] #matchSchedulePage .match-follow-btn,
-[data-theme="brutal"] #matchSchedulePage .match-tz,
-[data-theme="brutal"] #matchSchedulePage .match-day-pill {
-    border:2px solid #111111;
-    border-radius:7px;
-    box-shadow:2px 2px 0 #111111;
-}
 [data-theme="brutal"] #matchSchedulePage .match-filter-btn {
     border-radius:5px;
     font-weight:800;
@@ -925,39 +577,59 @@
 [data-theme="brutal"] #matchSchedulePage .match-filter-btn[aria-pressed="true"] {
     border:1.5px solid #111111;
 }
-[data-theme="brutal"] #matchSchedulePage .match-day-line {
-    height:2px;
-    background:#111111;
-}
-[data-theme="brutal"] #matchSchedulePage .match-card {
+[data-theme="brutal"] #matchSchedulePage h3 { font-weight:800; }
+[data-theme="brutal"] #matchSchedulePage .match-head-dot.is-past { background:#111111; }
+[data-theme="brutal"] #matchSchedulePage .match-hero {
     border:2.5px solid #111111;
     border-radius:9px;
+    background:#eaf6ff;
     box-shadow:4px 4px 0 #111111;
 }
-[data-theme="brutal"] #matchSchedulePage .match-card::before {
-    width:7px;
-    border-right:2px solid #111111;
+[data-theme="brutal"] #matchSchedulePage .match-hero.is-live { background:#ffeceb; }
+[data-theme="brutal"] #matchSchedulePage .match-hero-team,
+[data-theme="brutal"] #matchSchedulePage .match-tile,
+[data-theme="brutal"] #matchSchedulePage .match-score,
+[data-theme="brutal"] #matchSchedulePage .match-countdown,
+[data-theme="brutal"] #matchSchedulePage .match-tile-kick {
+    color:#111111;
 }
-[data-theme="brutal"] #matchSchedulePage .match-row {
+[data-theme="brutal"] #matchSchedulePage .match-hero.is-imminent .match-countdown,
+[data-theme="brutal"] #matchSchedulePage .match-hero.is-live .match-hero-meta {
+    color:#d91c2b;
+}
+[data-theme="brutal"] #matchSchedulePage .match-hero-meta,
+[data-theme="brutal"] #matchSchedulePage .match-tile-date,
+[data-theme="brutal"] #matchSchedulePage .match-team-crest,
+[data-theme="brutal"] #matchSchedulePage .match-status,
+[data-theme="brutal"] #matchSchedulePage .match-source {
+    color:#333333;
+}
+[data-theme="brutal"] #matchSchedulePage .match-live-dot,
+[data-theme="brutal"] #matchSchedulePage .match-live-dot::before {
+    background:#ff4757;
+}
+[data-theme="brutal"] #matchSchedulePage .match-tile {
     border:2px solid #111111;
     border-radius:8px;
+    background:#ffffff;
     box-shadow:3px 3px 0 #111111;
 }
-[data-theme="brutal"] #matchSchedulePage .match-center-live,
-[data-theme="brutal"] #matchSchedulePage .match-center-next,
-[data-theme="brutal"] #matchSchedulePage .match-center-row,
-[data-theme="brutal"] #matchSchedulePage .match-next-pill,
-[data-theme="brutal"] #matchSchedulePage .match-progress,
+[data-theme="brutal"] #matchSchedulePage .match-tile:hover { border-color:#111111; }
+[data-theme="brutal"] #matchSchedulePage .match-team-crest.is-fallback {
+    border:2px solid #111111;
+    background:#ffe14d;
+}
 [data-theme="brutal"] #matchSchedulePage .match-league-pill,
+[data-theme="brutal"] #matchSchedulePage .match-outcome,
 [data-theme="brutal"] #matchSchedulePage .match-badge {
     border:2px solid #111111;
-    border-radius:6px;
+    color:#111111;
 }
-[data-theme="brutal"] #matchSchedulePage .match-center-live,
-[data-theme="brutal"] #matchSchedulePage .match-center-next {
-    box-shadow:3px 3px 0 #111111;
-}
-[data-theme="brutal"] #matchSchedulePage .match-side,
-[data-theme="brutal"] #matchSchedulePage h3 {
-    font-weight:800;
-}
+[data-theme="brutal"] #matchSchedulePage .match-league-pill { background:#6ee7b7; line-height:18px; }
+[data-theme="brutal"] #matchSchedulePage .match-tile[data-sport="dota"] .match-league-pill { background:#c4b5fd; color:#111111; }
+[data-theme="brutal"] #matchSchedulePage .match-outcome { line-height:18px; }
+[data-theme="brutal"] #matchSchedulePage .match-outcome.is-win { background:#6ee7b7; color:#111111; }
+[data-theme="brutal"] #matchSchedulePage .match-outcome.is-draw { background:#ffffff; color:#111111; }
+[data-theme="brutal"] #matchSchedulePage .match-outcome.is-loss { background:#ff6b6b; color:#111111; }
+[data-theme="brutal"] #matchSchedulePage .match-star { color:#d97706; }
+[data-theme="brutal"] #matchSchedulePage .match-badge { background:#ff6b6b; color:#ffffff; }
