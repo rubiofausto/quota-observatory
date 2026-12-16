@@ -16,11 +16,11 @@
 
 /* Centered compact container matching the mockup proportions */
 #matchSchedulePage .match-shell {
-    max-width:860px;
+    max-width:976px;
     margin:0 auto;
     display:flex;
     flex-direction:column;
-    gap:18px;
+    gap:12px;
 }
 
 /* Top Toolbar */
@@ -43,13 +43,13 @@
     -webkit-appearance:none;
     appearance:none;
     width:auto;
-    height:32px;
-    padding:0 14px;
+    height:40px;
+    padding:0 18px;
     border:1px solid transparent;
     border-radius:8px;
     background:transparent;
     color:#8fa5b0;
-    font:600 14px/1 "Segoe UI","Microsoft YaHei UI",sans-serif;
+    font:600 18px/1 "Segoe UI","Microsoft YaHei UI",sans-serif;
     white-space:nowrap;
     box-shadow:none;
 }
@@ -71,8 +71,8 @@
     -webkit-appearance:none;
     appearance:none;
     width:auto;
-    height:42px;
-    padding:0 14px;
+    height:50px;
+    padding:0 18px;
     display:inline-flex;
     align-items:center;
     gap:6px;
@@ -80,7 +80,7 @@
     border-radius:10px;
     background:#11191d;
     color:#f4f8fa;
-    font:600 13px/1 "Segoe UI","Microsoft YaHei UI",sans-serif;
+    font:600 18px/1 "Segoe UI","Microsoft YaHei UI",sans-serif;
     white-space:nowrap;
     box-shadow:none;
 }
@@ -105,7 +105,7 @@
     display:inline-flex;
     align-items:center;
     gap:9px;
-    font-size:16px;
+    font-size:22px;
     font-weight:700;
     color:#f4f8fa;
 }
@@ -127,7 +127,7 @@
     font-variant-numeric:tabular-nums;
 }
 #matchSchedulePage .match-head-hint {
-    font-size:13px;
+    font-size:17px;
     font-weight:500;
     color:#8fa5b0;
 }
@@ -148,7 +148,7 @@
     grid-template-columns:minmax(0,1fr) minmax(200px,auto) minmax(0,1fr);
     align-items:center;
     column-gap:16px;
-    min-height:128px;
+    min-height:150px;
     padding:16px 24px;
     border:1px solid rgba(20,184,166,.44);
     border-radius:14px;
@@ -166,15 +166,15 @@
     color:#f4f8fa;
 }
 #matchSchedulePage .match-hero-team .match-team-crest {
-    width:48px;
-    height:48px;
-    margin-bottom:8px;
-    font-size:15px;
+    width:60px;
+    height:60px;
+    margin-bottom:10px;
+    font-size:19px;
 }
 #matchSchedulePage .match-hero-team .match-team-name {
     position:relative;
     max-width:100%;
-    font-size:18px;
+    font-size:24px;
     font-weight:700;
 }
 /* The star sits outside the name so the name stays centered under its crest. */
@@ -182,7 +182,7 @@
     position:absolute;
     top:50%;
     left:100%;
-    margin:-9px 0 0 6px;
+    margin:-11px 0 0 6px;
 }
 #matchSchedulePage .match-hero-mid {
     display:flex;
@@ -193,13 +193,13 @@
 #matchSchedulePage .match-countdown,
 #matchSchedulePage .match-score {
     color:#2dd4bf;
-    font:800 30px/1 "Segoe UI","Microsoft YaHei UI",sans-serif;
+    font:800 42px/1 "Segoe UI","Microsoft YaHei UI",sans-serif;
     font-variant-numeric:tabular-nums;
     white-space:nowrap;
 }
 #matchSchedulePage .match-countdown i {
     margin:0 2px;
-    font-size:16px;
+    font-size:22px;
     font-style:normal;
     font-weight:700;
 }
@@ -211,9 +211,9 @@
 #matchSchedulePage .match-hero-meta {
     display:inline-flex;
     align-items:center;
-    margin-top:8px;
+    margin-top:10px;
     color:#8fa5b0;
-    font-size:13px;
+    font-size:17px;
     font-weight:600;
     font-variant-numeric:tabular-nums;
     white-space:nowrap;
@@ -253,11 +253,11 @@
 #matchSchedulePage .match-tile {
     display:grid;
     grid-template-columns:minmax(0,1fr) auto;
-    grid-template-rows:22px 1fr 1fr;
-    row-gap:4px;
+    grid-template-rows:30px 1fr 1fr;
+    row-gap:6px;
     column-gap:12px;
-    min-height:112px;
-    padding:12px 16px;
+    min-height:142px;
+    padding:12px 18px;
     border:1px solid #24333a;
     border-radius:12px;
     background:#11191d;
@@ -282,22 +282,23 @@
 #matchSchedulePage .match-tile .is-a { grid-row:2; }
 #matchSchedulePage .match-tile .is-b { grid-row:3; }
 #matchSchedulePage .match-tile-team .match-team-crest {
-    width:26px;
-    height:26px;
-    margin-right:10px;
-    font-size:10px;
+    width:36px;
+    height:36px;
+    margin-right:12px;
+    font-size:13px;
 }
 #matchSchedulePage .match-tile-team .match-team-name {
-    font-size:15px;
+    font-size:21px;
     font-weight:700;
 }
 #matchSchedulePage .match-tile-team .match-mark { margin-left:6px; }
+#matchSchedulePage .match-tile-team .match-team-name.is-long { font-size:17px; }
 #matchSchedulePage .match-tile-score {
     grid-column:2;
     align-self:center;
-    min-width:20px;
+    min-width:24px;
     text-align:right;
-    font:800 18px/1 "Segoe UI","Microsoft YaHei UI",sans-serif;
+    font:800 27px/1 "Segoe UI","Microsoft YaHei UI",sans-serif;
     font-variant-numeric:tabular-nums;
 }
 #matchSchedulePage .match-tile-kick {
@@ -305,13 +306,13 @@
     grid-row:2 / 4;
     align-self:center;
     color:#2dd4bf;
-    font:800 18px/1 "Segoe UI","Microsoft YaHei UI",sans-serif;
+    font:800 27px/1 "Segoe UI","Microsoft YaHei UI",sans-serif;
     font-variant-numeric:tabular-nums;
 }
 #matchSchedulePage .match-tile .is-loser { opacity:.45; }
 #matchSchedulePage .match-tile-date {
     color:#8fa5b0;
-    font-size:13px;
+    font-size:17px;
     font-weight:600;
     font-variant-numeric:tabular-nums;
     white-space:nowrap;
@@ -319,14 +320,14 @@
 #matchSchedulePage .match-league-pill {
     display:inline-block;
     max-width:100%;
-    height:22px;
-    padding:0 8px;
-    border-radius:6px;
+    height:30px;
+    padding:0 11px;
+    border-radius:7px;
     background:rgba(16,185,129,.14);
     color:#34d399;
-    font-size:12px;
+    font-size:16px;
     font-weight:700;
-    line-height:22px;
+    line-height:30px;
     white-space:nowrap;
     overflow:hidden;
     text-overflow:ellipsis;
@@ -337,12 +338,12 @@
 }
 #matchSchedulePage .match-outcome {
     flex:none;
-    width:22px;
-    height:22px;
-    border-radius:6px;
-    font-size:12px;
+    width:30px;
+    height:30px;
+    border-radius:7px;
+    font-size:16px;
     font-weight:800;
-    line-height:22px;
+    line-height:30px;
     text-align:center;
 }
 #matchSchedulePage .match-outcome.is-win { background:rgba(16,185,129,.18); color:#34d399; }
@@ -395,7 +396,7 @@
 #matchSchedulePage .match-star {
     flex:none;
     color:#f59e0b;
-    font-size:13px;
+    font-size:17px;
     line-height:1;
 }
 #matchSchedulePage .match-badge {
@@ -404,17 +405,17 @@
     border-radius:4px;
     background:rgba(244,63,94,.18);
     color:#fda4af;
-    font:800 10px/1.2 "Segoe UI","Microsoft YaHei UI",sans-serif;
+    font:800 13px/1.2 "Segoe UI","Microsoft YaHei UI",sans-serif;
 }
 #matchSchedulePage .match-status {
     margin:0 0 8px;
-    font-size:14px;
+    font-size:17px;
     color:#8fa5b0;
 }
 #matchSchedulePage .match-source {
     display:block;
     margin-top:10px;
-    font-size:12px;
+    font-size:14px;
     color:#8fa5b0;
     text-align:right;
 }
@@ -625,9 +626,9 @@
     border:2px solid #111111;
     color:#111111;
 }
-[data-theme="brutal"] #matchSchedulePage .match-league-pill { background:#6ee7b7; line-height:18px; }
+[data-theme="brutal"] #matchSchedulePage .match-league-pill { background:#6ee7b7; line-height:26px; }
 [data-theme="brutal"] #matchSchedulePage .match-tile[data-sport="dota"] .match-league-pill { background:#c4b5fd; color:#111111; }
-[data-theme="brutal"] #matchSchedulePage .match-outcome { line-height:18px; }
+[data-theme="brutal"] #matchSchedulePage .match-outcome { line-height:26px; }
 [data-theme="brutal"] #matchSchedulePage .match-outcome.is-win { background:#6ee7b7; color:#111111; }
 [data-theme="brutal"] #matchSchedulePage .match-outcome.is-draw { background:#ffffff; color:#111111; }
 [data-theme="brutal"] #matchSchedulePage .match-outcome.is-loss { background:#ff6b6b; color:#111111; }

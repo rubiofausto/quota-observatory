@@ -74,7 +74,7 @@
             crest.appendChild(image);
             image.src=logo;
         } else fallback();
-        nameplate.className='match-team-name';
+        nameplate.className='match-team-name'+(name.length>11?' is-long':'');
         text.textContent=name;
         text.title=name;
         nameplate.appendChild(text);
