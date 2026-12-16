@@ -29,6 +29,7 @@ $resources = @(
     "/resource:$root\界面\device-battery.js,TabletBattery.js"
     "/resource:$root\界面\device-battery.css,TabletBattery.css"
     "/resource:$root\界面\devices\deathadder-v2-x.png,TabletBattery.mouse.png"
+    "/resource:$root\界面\devices\logitech-pro-x-superlight-2.png,TabletBattery.logitech.png"
     "/resource:$root\界面\devices\mchose-k99-v2.png,TabletBattery.keyboard.png"
 )
 

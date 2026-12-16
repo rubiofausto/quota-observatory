@@ -2,6 +2,9 @@
     'use strict';
     var illustrations={
         'Razer DeathAdder V2 X HyperSpeed':'deathadder-v2-x',
+        'Logitech PRO X Wireless':'logitech-pro-x-superlight-2',
+        'Logitech PRO X 2':'logitech-pro-x-superlight-2',
+        'Logitech PRO X SUPERLIGHT 2':'logitech-pro-x-superlight-2',
         '迈从 K99 V2':'mchose-k99-v2'
     };
     var shapes={
@@ -19,7 +22,7 @@
 
     function kindOf(device) {
         if(Object.prototype.hasOwnProperty.call(shapes,device.kind))return device.kind;
-        if(/鼠标|mouse|deathadder|superlight/i.test(device.name))return 'mouse';
+        if(/鼠标|mouse|deathadder|superlight|\bpro x\b/i.test(device.name))return 'mouse';
         if(/键盘|keyboard/i.test(device.name))return 'keyboard';
         if(/耳机|headphones|headset|airpods/i.test(device.name))return 'headphones';
         return 'other';

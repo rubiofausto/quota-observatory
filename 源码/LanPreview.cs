@@ -60,6 +60,7 @@ sealed class LanPreview : IDisposable
             {"/tablet/device-battery.js",Asset("TabletBattery.js","text/javascript; charset=utf-8")},
             {"/tablet/device-battery.css",Asset("TabletBattery.css","text/css; charset=utf-8")},
             {"/tablet/devices/deathadder-v2-x.png",Asset("TabletBattery.mouse.png","image/png")},
+            {"/tablet/devices/logitech-pro-x-superlight-2.png",Asset("TabletBattery.logitech.png","image/png")},
             {"/tablet/devices/mchose-k99-v2.png",Asset("TabletBattery.keyboard.png","image/png")}
         };
         var html=File.ReadAllText(Path.Combine(ui,"index.html"),Encoding.UTF8);
