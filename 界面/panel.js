@@ -209,6 +209,8 @@ function switchPage(next) {
 }
 if (!lanPanel) window.addEventListener('wheel',function(e){
     if (!e.deltaY || !el('themeMenu').hidden) return;
+    var matchPage=el('matchSchedulePage');
+    if (matchPage && !matchPage.hidden) return;
     e.preventDefault();
     if (wheelLocked) return;
     switchPage(pageIndex===0?1:0);
