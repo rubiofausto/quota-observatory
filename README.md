@@ -1,3 +1,5 @@
+<p align="center"><b>简体中文</b> | <a href="README.en.md">English</a></p>
+
 # 余量观测台 · Windows 测试版
 
 **帮你盯着 AI 助手还剩多少次数的小窗口。**
@@ -7,8 +9,6 @@
 余量观测台就像汽车上的油表：打开它，一眼就能看到每个 AI 助手还剩多少、多久以后加满。它也能缩成桌面角落里的一个小圆球，随时瞄一眼。手机、平板连上家里同一个 Wi-Fi，也能看。
 
 它不用你输入任何账号密码，只是读一读你电脑上已经登录好的 AI 软件自己记下的数字。另外还有几个顺手的小功能：看看鼠标、键盘还剩多少电，提醒你关注的球队什么时候比赛。
-
-> **English:** A small Windows app that shows how much usage you have left on Codex, Claude, Antigravity and Grok Bot, and when it resets. It reads the apps you are already signed in to on this PC; you never type a password into it. The interface can be switched to English from the language button.
 
 ![余量观测台的主界面：左边是 Codex，右边是 Claude，大表盘是还剩多少，下面是多久以后恢复](docs/screenshot.png)
 
