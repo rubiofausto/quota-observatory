@@ -10,19 +10,37 @@
 
 > **English:** A small Windows app that shows how much usage you have left on Codex, Claude, Antigravity and Grok Bot, and when it resets. It reads the apps you are already signed in to on this PC; you never type a password into it. The interface can be switched to English from the language button.
 
-目前支持 Codex、Claude、Antigravity 和 Grok Bot。首页显示最近使用的两个应用，滚轮可以翻页。
+![余量观测台的主界面：左边是 Codex，右边是 Claude，大表盘是还剩多少，下面是多久以后恢复](docs/screenshot.png)
 
-**[下载 v0.5.0 测试版 · Windows x64 ZIP](https://github.com/rubiofausto/quota-observatory/releases/download/v0.5.0/quota-observatory-win-x64.zip)**　·　[全部版本](https://github.com/rubiofausto/quota-observatory/releases)　·　[反馈问题](https://github.com/rubiofausto/quota-observatory/issues)
+*截图里的账号名和网络地址已打码。*
 
-目前仍在优化。第三方客户端更新、缓存延迟或网络不可用都可能影响读数。预计重置时间仅供参考，请以对应客户端为准。反馈前请遮挡账号、IP 和设备信息，不要上传登录文件或完整日志。
+**[点这里下载（v0.5.0 测试版）](https://github.com/rubiofausto/quota-observatory/releases/download/v0.5.0/quota-observatory-win-x64.zip)**　·　[以前的版本](https://github.com/rubiofausto/quota-observatory/releases)　·　[遇到问题来这里说](https://github.com/rubiofausto/quota-observatory/issues)
 
-## 第一次使用
+## 怎么用
 
-1. 在 Windows 10 或 11 的 64 位电脑上下载 `quota-observatory-win-x64.zip`。GitHub 的 `Source code` 和 `Code → Download ZIP` 提供的是源码。
-2. 右键 ZIP，选择「全部解压缩」。放在你有写入权限的独立文件夹，保留 `界面` 文件夹和 DLL，双击 **余量观测台.exe**。
-3. 在本机登录你使用的 AI 客户端。无需在观测台输入账号密码，也无需安装 Git 或编译工具。
+1. 点上面的“点这里下载”，会下载一个压缩包。电脑需要是 Windows 10 或 Windows 11。
+2. 在压缩包上点右键，选「全部解压缩」，解压到一个新文件夹里，比如桌面上新建一个。**里面的文件一个都别删。**
+3. 打开文件夹，双击 **余量观测台.exe**，就能看到了。
 
-如果电脑缺少 WebView2，请安装[微软 WebView2 运行组件](https://developer.microsoft.com/microsoft-edge/webview2/#download)（Evergreen Bootstrapper）。
+就这三步。它会自动去找你电脑上已经登录好的 AI 软件，不用另外设置。
+
+## 常见问题
+
+- **打开后一片空白？** 你的电脑可能少了一个微软的小组件。[点这里下载安装](https://developer.microsoft.com/microsoft-edge/webview2/#download)（选 Evergreen Bootstrapper），装好后重新打开就行。
+- **某个 AI 显示“等待”？** 先确认你在这台电脑上打开过这个 AI 软件，并且已经登录。
+- **数字准不准？** 大部分时候是准的。有时候 AI 软件自己还没更新数字，这里也会慢一点。写着“预计”的时间是估算的，仅供参考。
+- **会不会偷我的账号？** 不会。它从来不让你输入密码，只是看一看电脑上已经有的数字。
+- **反馈问题时**，截图前请把账号名、网络地址遮住，也不要上传登录文件。
+
+---
+
+## 详细说明
+
+下面的内容写给想了解更多细节的人，普通使用可以不看。
+
+目前支持 Codex、Claude、Antigravity 和 Grok Bot。首页显示最近使用的两个应用，滚轮可以翻页。第三方客户端更新、缓存延迟或网络不可用都可能影响读数，预计重置时间请以对应客户端为准。
+
+### 各应用的读取条件
 
 | 应用 | 读取条件 |
 | --- | --- |
@@ -31,14 +49,14 @@
 | Antigravity | 客户端正在运行并已登录。观测台连接本机客户端的服务。 |
 | Grok Bot | 登录桌面客户端，读取本地登录状态和周用量缓存。目前只提供周额度。 |
 
-## 多账号与重置时间
+### 多账号与重置时间
 
 - Codex、Claude、Antigravity 和 Grok Bot 各自保存本机已确认账号的额度记录。切换账号时，观测台会校对账号身份。读数暂时不可用但账号已确认时，可回看该账号的上次记录。四个应用暂时连不上时，如果对应应用只有一份已确认的记录，会显示缓存额度和重置时间，隐藏账号名。账号不明确且有多份记录时不猜测。明确退出或切换账号时不沿用旧账号的额度。
 - 每款应用最多显示三个最近使用的付费副账号，每 10 秒切换一次。副账号栏显示上次读取时间和当时的额度，不会在后台登录其他账号。未识别套餐、免费和试用账号不进入轮播。当前账号不受套餐筛选限制。
 - 名称不可用时显示本机编号。同一账号的不同工作区不当作不同账号展示。Grok Bot 在身份记录冲突、用量早于登录记录或团队不匹配时可能需要等待新数据。
 - 有两个周期时，左侧仪表显示短期额度，右侧电池显示周额度。只有周额度时，仪表、电池和悬浮球都显示同一份周额度，倒计时显示周重置时间。Claude 根据桌面端的本地用量记录估算部分重置时间，界面会标明「预计」。已知的 5 小时重置时间到点后先显示预计满额，收到新读数后再校正。
 
-## 调色盘菜单
+### 调色盘菜单
 
 点击电脑看板上日期左边的调色盘。下面三项默认关闭，可按需勾选，再点「保存并重启」。
 
@@ -48,7 +66,7 @@
 
 默认在主屏幕打开，无需指定显卡。蓝牙电量取决于 Windows 和设备上报情况。USB 接收器目前只适配以下型号：Razer DeathAdder V2 X HyperSpeed、迈从 K99 V2。
 
-## 连接 iPhone 和 iPad
+### 连接 iPhone 和 iPad
 
 **只在可信网络开启。** 看板使用未加密的 HTTP，同一子网内能连接电脑 18080 端口的设备无需密码即可查看主账号和当前轮播副账号的显示名、额度、设备信息和已开启的网络检测结果。请勿将端口暴露到公网。
 
@@ -56,13 +74,13 @@
 2. 在 Safari 中输入菜单实际显示的完整地址，包括开头的 `http://` 和末尾的 `:18080`。电脑端需要保持运行。
 3. 可以从 Safari 分享菜单添加到主屏幕。电脑换网络后重启看板，并重新核对地址。若无法连接，检查是否处于访客网络、设备隔离或防火墙限制下。
 
-## 更新与本机数据
+### 更新与本机数据
 
 - 点击「检查更新」才会向 GitHub 查询公开版本，包含测试版。确认后下载、核对 SHA-256 校验值，备份变动文件并重启。旧文件在程序旁的 `备份-日期时间-编号` 目录中。写入失败时程序会尝试恢复原文件。
 - 需要手动更新时，先退出程序，再用新版完整 ZIP 解压覆盖。还原旧版本可重新解压对应的完整 ZIP。
 - 功能开关、本机别名、历史缓存和窗口位置等保存在当前 Windows 用户的 `%LOCALAPPDATA%\QuotaPanel`，更新不会将这些文件替换。分享时请只分享发布页提供的 ZIP。
 
-## 从源码构建
+### 从源码构建
 
 在 Windows x64 上，安装 .NET Framework 4.8 和 Node.js（回归测试使用），在项目根目录运行以下 PowerShell 命令。
 
