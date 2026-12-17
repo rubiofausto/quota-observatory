@@ -12,7 +12,7 @@
 
 目前支持 Codex、Claude、Antigravity 和 Grok Bot。首页显示最近使用的两个应用，滚轮可以翻页。
 
-**[下载 v0.5.0 测试版 · Windows x64 ZIP](https://github.com/rubiofausto/quota-observatory-windows/releases/download/v0.5.0/quota-observatory-win-x64.zip)**　·　[全部版本](https://github.com/rubiofausto/quota-observatory-windows/releases)　·　[反馈问题](https://github.com/rubiofausto/quota-observatory-windows/issues)
+**[下载 v0.5.0 测试版 · Windows x64 ZIP](https://github.com/rubiofausto/quota-observatory/releases/download/v0.5.0/quota-observatory-win-x64.zip)**　·　[全部版本](https://github.com/rubiofausto/quota-observatory/releases)　·　[反馈问题](https://github.com/rubiofausto/quota-observatory/issues)
 
 目前仍在优化。第三方客户端更新、缓存延迟或网络不可用都可能影响读数。预计重置时间仅供参考，请以对应客户端为准。反馈前请遮挡账号、IP 和设备信息，不要上传登录文件或完整日志。
 

@@ -38,7 +38,7 @@ static class QuotaRulesRegression
             digest="sha256:"+BitConverter.ToString(sha.ComputeHash(data)).Replace("-","").ToLowerInvariant();
         var release="[{\"tag_name\":\"v99.0.0\",\"prerelease\":true,\"draft\":false,\"assets\":[{"+
             "\"name\":\"quota-observatory-win-x64.zip\",\"digest\":\""+digest+"\",\"browser_download_url\":"+
-            "\"https://github.com/rubiofausto/quota-observatory-windows/releases/download/v99.0.0/quota-observatory-win-x64.zip\"}]}]";
+            "\"https://github.com/rubiofausto/quota-observatory/releases/download/v99.0.0/quota-observatory-win-x64.zip\"}]}]";
         Check(lookup(release)!=null && lookup(release.Replace("false","true"))==null &&
             lookup(release.Replace("v99.","v0."))==null,"Release channel selection");
         var apply=update.GetMethod("Apply",flags);
