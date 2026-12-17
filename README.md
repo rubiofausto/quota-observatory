@@ -10,9 +10,17 @@
 
 它不用你输入任何账号密码，只是读一读你电脑上已经登录好的 AI 软件自己记下的数字。另外还有几个顺手的小功能：看看鼠标、键盘还剩多少电，提醒你关注的球队什么时候比赛。
 
-![余量观测台的主界面：左边是 Codex，右边是 Claude，大表盘是还剩多少，下面是多久以后恢复](docs/screenshot.png)
+<p align="center"><img src="docs/zh/desktop.png" width="720" alt="电脑上的主窗口：大表盘是还剩多少，电池是本周还剩多少，下面是多久以后恢复"><br><sub>电脑上的主窗口</sub></p>
 
-*截图里的账号名和网络地址已打码。*
+<table>
+<tr>
+<td align="center" valign="top"><img src="docs/orbs.png" width="200" alt="桌面小球，四种颜色对应四个 AI 助手"><br><sub>缩成桌面小球</sub></td>
+<td align="center" valign="top"><img src="docs/zh/phone.png" width="170" alt="闲置手机当看板"><br><sub>闲置手机当看板</sub></td>
+<td align="center" valign="top"><img src="docs/zh/ipad.png" width="380" alt="iPad 当看板"><br><sub>iPad 当看板</sub></td>
+</tr>
+</table>
+
+*截图用的是示例数据，账号名和网络地址都是编的。*
 
 **[点这里下载（v0.5.0 测试版）](https://github.com/rubiofausto/quota-observatory/releases/download/v0.5.0/quota-observatory-win-x64.zip)**　·　[以前的版本](https://github.com/rubiofausto/quota-observatory/releases)　·　[遇到问题来这里说](https://github.com/rubiofausto/quota-observatory/issues)
 

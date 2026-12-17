@@ -10,9 +10,17 @@ Quota Observatory works like the fuel gauge in a car. Open it and you can see at
 
 It never asks for any account or password. It only reads the numbers that the AI apps you're already signed in to have saved on your computer. It also has a few handy extras: how much battery your mouse and keyboard have left, and reminders for when your favorite teams are playing.
 
-![The main window: Codex on the left, Claude on the right. The big dial shows how much is left; the bottom shows how long until it refills.](docs/screenshot.png)
+<p align="center"><img src="docs/en/desktop.png" width="720" alt="The main window on a PC: the big dial shows how much is left, the battery shows this week's quota, and the bottom shows how long until it refills"><br><sub>Main window on your PC</sub></p>
 
-*Account names and network address in the screenshot are blurred. To switch the window to English, click the **EN** button at the top.*
+<table>
+<tr>
+<td align="center" valign="top"><img src="docs/orbs.png" width="200" alt="The floating orb, one color for each AI assistant"><br><sub>Shrinks into a floating orb</sub></td>
+<td align="center" valign="top"><img src="docs/en/phone.png" width="170" alt="A spare phone used as a dashboard"><br><sub>Spare phone as a dashboard<br>(phone view is Chinese only for now)</sub></td>
+<td align="center" valign="top"><img src="docs/en/ipad.png" width="380" alt="An iPad used as a dashboard"><br><sub>iPad as a dashboard</sub></td>
+</tr>
+</table>
+
+*Screenshots use demo data; the account name and network address are made up. To switch the app to English, click the **EN** button at the top.*
 
 **[Download here (v0.5.0 beta)](https://github.com/rubiofausto/quota-observatory/releases/download/v0.5.0/quota-observatory-win-x64.zip)**　·　[Older versions](https://github.com/rubiofausto/quota-observatory/releases)　·　[Report a problem](https://github.com/rubiofausto/quota-observatory/issues)
 
