@@ -95,6 +95,8 @@ h2 { margin: 0; font-size: 20px; color: white; }
 }
 .phone-theme-menu button + button { margin-left:4px; }
 .phone-theme-menu button[aria-pressed=true] { background:var(--picker-active); border-color:var(--picker-active-line); }
+.phone-theme-menu { flex-wrap:wrap; }
+.phone-language { flex:0 0 100%; display:flex; margin-top:4px; padding-top:4px; border-top:1px solid var(--picker-line); }
 .phone-theme-menu .swatch { flex:0 0 27px; height:15px; margin-right:6px; border:1px solid #8ca2aa; border-radius:4px; }
 .phone-theme-menu .classic { background:linear-gradient(90deg,#070909 33%,#7eeaff 33% 66%,#ffbc94 66%); }
 .phone-theme-menu .light { background:linear-gradient(90deg,#edf1f3 33%,#b4dce7 33% 66%,#cf866e 66%); }
@@ -316,12 +318,46 @@ b > .estimate-icon { width:1em; height:1em; margin-right:.25em; vertical-align:-
     <button type="button" data-theme-option="classic" aria-pressed="true"><span class="swatch classic" aria-hidden="true"></span>经典黑<span class="check" aria-hidden="true">✓</span></button>
     <button type="button" data-theme-option="light" aria-pressed="false"><span class="swatch light" aria-hidden="true"></span>浅色<span class="check" aria-hidden="true">✓</span></button>
     <button type="button" data-theme-option="brutal" aria-pressed="false"><span class="swatch brutal" aria-hidden="true"></span>新粗野<span class="check" aria-hidden="true">✓</span></button>
+    <div class="phone-language" role="group" aria-label="语言"><button type="button" data-language-option="zh" aria-pressed="true">中文<span class="check" aria-hidden="true">✓</span></button><button type="button" data-language-option="en" aria-pressed="false">English<span class="check" aria-hidden="true">✓</span></button></div>
   </div>
 </aside>
 </main>
 <script src="quota-display.js"></script>
 <script>
 function el(id) { return document.getElementById(id); }
+// 没选过语言时跟随手机系统语言；选过后记在本机。
+english=(function () {
+    try { var saved=localStorage.getItem('quota.language'); if (saved==='en' || saved==='zh') return saved==='en'; } catch(e) {}
+    return typeof navigator!=='undefined' && !/^zh/i.test(navigator.language || '');
+})();
+(function () {
+    document.documentElement.lang=tr('zh-CN','en');
+    var languages=document.querySelectorAll('[data-language-option]');
+    for (var i=0;i<languages.length;i++) {
+        languages[i].setAttribute('aria-pressed',String(languages[i].getAttribute('data-language-option')===tr('zh','en')));
+        languages[i].onclick=function(){
+            try { localStorage.setItem('quota.language',this.getAttribute('data-language-option')); } catch(e) {}
+            location.reload();
+        };
+    }
+    if (!english) return;
+    document.title='Quota Observatory';
+    var words={
+        '连接中':'Connecting','等待客户端':'Waiting','未连接':'Offline','经典黑':'Dark','浅色':'Light','新粗野':'Brutal',
+        'Codex 短周期余量':'Codex short-term left','Claude 短周期余量':'Claude short-term left','长周期余量和重置倒计时':'Long-term left and reset',
+        '副账号上次记录':'Backup account last reading','短期重置':'Short-term reset','Gemini 5 小时剩余':'Gemini 5h left',
+        'Gemini 周额度和重置倒计时':'Gemini weekly left and reset','Grok Bot 周额度和重置倒计时':'Grok Bot weekly left and reset',
+        '切换页面':'Pages','第 1 页':'Page 1','第 2 页':'Page 2','外观':'Appearance','切换主题':'Theme and language','主题':'Theme','语言':'Language'
+    };
+    var labelled=document.querySelectorAll('[aria-label],[title]');
+    for (var j=0;j<labelled.length;j++) ['aria-label','title'].forEach(function(name){
+        var value=labelled[j].getAttribute(name);
+        if (value && words[value]) labelled[j].setAttribute(name,words[value]);
+    });
+    var texts=document.querySelectorAll('.badge,[data-theme-option]');
+    for (var k=0;k<texts.length;k++) for (var node=texts[k].firstChild;node;node=node.nextSibling)
+        if (node.nodeType===3 && words[node.nodeValue.trim()]) node.nodeValue=words[node.nodeValue.trim()];
+})();
 (function () {
     var root=document.documentElement, toggle=el('mobileThemeButton'), menu=el('mobileThemeMenu');
     var options=menu.querySelectorAll('[data-theme-option]');
@@ -464,7 +500,7 @@ function showMeters(data, prefix) {
     var values=QuotaDisplay.readings(data,now), short=values.dial, weekly=values.week;
     if(arc.closest) {
         arc.closest('.card').classList.toggle('weekly-only',!!data.weeklyOnly);
-        arc.closest('.dial').setAttribute('aria-label',data.weeklyOnly?'周额度剩余':'短周期余量');
+        arc.closest('.dial').setAttribute('aria-label',data.weeklyOnly?tr('周额度剩余','Weekly left'):tr('短周期余量','Short-term left'));
     }
     part('short').textContent = short === null ? '—' : short;
     part('unit').textContent = short === null ? '' : '%';
@@ -475,7 +511,7 @@ function showMeters(data, prefix) {
     var countdown=QuotaDisplay.longCountdown(data.secondary,data.cached,now);
     QuotaDisplay.setCountdown(part('reset'),countdown,data.secondary,now);
     var shortReset=part('shortReset');
-    var label=data.weeklyOnly?'周额度 · '+countdown:QuotaDisplay.shortCountdown(data.primary,data.cached,now,true);
+    var label=data.weeklyOnly?tr('周额度 · ','Weekly · ')+countdown:QuotaDisplay.shortCountdown(data.primary,data.cached,now,true);
     shortReset.style.display=label==='—'?'none':'';
     QuotaDisplay.setCountdown(shortReset,label,data.weeklyOnly?data.secondary:data.primary,now);
 }
@@ -487,23 +523,23 @@ function showSnapshot(snapshot,prefix) {
         QuotaDisplay.setCountdown(part('mobileSnapshotReset'),'',null,Date.now());
         return;
     }
-    var name = snapshot.name || '副账号';
+    var name = snapshot.name || tr('副账号','Backup account');
     part('mobileSnapshotName').textContent = name;
     part('mobileSnapshotName').setAttribute('data-seen',QuotaDisplay.recordTime(snapshot.at,Date.now()));
     var seen = new Date(snapshot.at);
-    panel.title = name + ' · 上次记录' + (isNaN(seen.getTime()) ? '' : ' ' + seen.toLocaleString());
+    panel.title = name + tr(' · 上次记录',' · Last seen') + (isNaN(seen.getTime()) ? '' : ' ' + seen.toLocaleString());
     var now=Date.now();
     function meter(id, label, value) {
         var element = part(id), text = value === null ? '—' : Math.round(value)+'%';
-        element.title = label+'剩余 '+text;
+        element.title = label+tr('剩余 ',' left ')+text;
         element.setAttribute('aria-label',element.title);
         element.firstElementChild.style.width = (value || 0)+'%';
         element.lastElementChild.textContent = text;
     }
     var metric=part('mobileSnapshotShort').parentElement;
     if(metric)metric.hidden=!!snapshot.weeklyOnly;
-    meter('mobileSnapshotShort','短期',QuotaDisplay.shortRemaining(snapshot.primary,false,now));
-    meter('mobileSnapshotLong','长期',QuotaDisplay.remaining(snapshot.secondary,false,now));
+    meter('mobileSnapshotShort',tr('短期','Short'),QuotaDisplay.shortRemaining(snapshot.primary,false,now));
+    meter('mobileSnapshotLong',tr('长期','Long'),QuotaDisplay.remaining(snapshot.secondary,false,now));
     QuotaDisplay.setCountdown(part('mobileSnapshotReset'),QuotaDisplay.backupReset(snapshot,now,true),
         snapshot.weeklyOnly?snapshot.secondary:snapshot.primary,now);
 }
@@ -516,7 +552,7 @@ function show(data) {
         var current=prefix?data[prefix] || {}:data;
         showMeters(current,prefix);
         el(prefix?prefix+'Alias':'alias').textContent=current.displayName || '';
-        el(prefix?prefix+'Status':'status').textContent=data.state==='offline'?'电脑离线':QuotaDisplay.status(current);
+        el(prefix?prefix+'Status':'status').textContent=data.state==='offline'?tr('电脑离线','PC offline'):QuotaDisplay.status(current);
         showSnapshot(current.snapshot,prefix);
     });
     showTickets('tickets',data.resetCardCount);
@@ -525,7 +561,7 @@ function show(data) {
 }
 function showTickets(id,count) {
     var tickets = el(id);
-    tickets.title = typeof count === 'number' ? '可用重置卡：'+count+' 张' : '重置卡数量未返回';
+    tickets.title = typeof count === 'number' ? tr('可用重置卡：'+count+' 张','Reset cards: '+count) : tr('重置卡数量未返回','Reset card count unavailable');
     if (tickets.childElementCount === (count || 0)) return;
     tickets.textContent = '';
     for (var i=0; i<count; i++) tickets.appendChild(document.createElement('i'));

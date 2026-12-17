@@ -15,7 +15,7 @@ It never asks for any account or password. It only reads the numbers that the AI
 <table>
 <tr>
 <td align="center" valign="top"><img src="docs/orbs.png" width="200" alt="The floating orb, one color for each AI assistant"><br><sub>Shrinks into a floating orb</sub></td>
-<td align="center" valign="top"><img src="docs/en/phone.png" width="170" alt="A spare phone used as a dashboard"><br><sub>Spare phone as a dashboard<br>(phone view is Chinese only for now)</sub></td>
+<td align="center" valign="top"><img src="docs/en/phone.png" width="170" alt="A spare phone used as a dashboard"><br><sub>Spare phone as a dashboard</sub></td>
 <td align="center" valign="top"><img src="docs/en/ipad.png" width="380" alt="An iPad used as a dashboard"><br><sub>iPad as a dashboard</sub></td>
 </tr>
 </table>
