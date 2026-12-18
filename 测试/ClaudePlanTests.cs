@@ -59,6 +59,7 @@ static class ClaudePlanTests
             FiveHourRecoveryForecasts(root);
             BackfillForecasts(root);
             CalibratedWeeklyReset(root);
+            CodeActivityForecasts(root);
             Console.WriteLine("Claude checks passed");
             return 0;
         } catch(Exception error) {
@@ -337,6 +338,32 @@ static class ClaudePlanTests
             CheckForecast(data,"secondary",scope[0]==Account && scope[1]==Org?expected:
                 new DateTimeOffset(Recent).AddDays(7).ToUnixTimeSeconds(),
                 "Only a matching account and organization may use the fixed weekly reset");
+        }
+    }
+    static void CodeActivityForecasts(string root) {
+        Profile(root,Account);
+        var plan=Path.Combine(root,"activity-plan.json");
+        File.WriteAllText(plan,PersonalPlan(Account,Org,"Pro",Recent.AddDays(-1)));
+        var empty=new DateTimeOffset(Recent.AddMinutes(-15)).ToUnixTimeMilliseconds();
+        var used=new DateTimeOffset(Recent).ToUnixTimeMilliseconds();
+        var request=new DateTimeOffset(Recent.AddMinutes(-11)).ToUnixTimeMilliseconds();
+        History(Path.Combine(root,ClaudeDesktopQuota.HistoryName),
+            Sample(Recent.AddMinutes(-15),Org,"{\"fh\":0,\"sd\":20}"),
+            Sample(Recent,Org,"{\"fh\":14,\"sd\":22}"));
+        foreach(var test in new[]{
+            new object[]{request,request/1000+5*3600,"Start the window at the first Claude Code request"},
+            new object[]{0L,used/1000+5*3600,"Without Claude Code activity keep the sample time"},
+            new object[]{empty,used/1000+5*3600,"Ignore a request outside the two samples"}}) {
+            var reader=new ClaudeDesktopQuota(plan);
+            string asked=null;
+            reader.CodeActivity=(account,after,until)=>{
+                asked=account;
+                return after==empty && until==used?(long)test[0]:-1;
+            };
+            var data=Read(reader,root,0);
+            CheckUsage(data,14.0,22.0);
+            CheckForecast(data,"primary",(long)test[1],(string)test[2]);
+            if(asked!=Account)throw new Exception("Ask Claude Code activity for the signed-in account only");
         }
     }
     static void Put(byte[] data,int offset,uint value) {Buffer.BlockCopy(BitConverter.GetBytes(value),0,data,offset,4);}

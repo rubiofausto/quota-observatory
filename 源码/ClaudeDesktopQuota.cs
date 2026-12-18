@@ -34,6 +34,8 @@ sealed class ClaudeDesktopQuota
     volatile CacheEntry[] observed=new CacheEntry[0];
     readonly string planPath;
     readonly JsonObject weeklyReset;
+    // (account, after ms, until ms) -> first Claude Code request in that range, or 0.
+    internal Func<string,long,long,long> CodeActivity=FirstCodeRequest;
     JsonObject savedPlan;
     bool recoverPlan, planNeedsSave;
 
@@ -401,7 +403,8 @@ sealed class ClaudeDesktopQuota
             // previously confirmed personal plan can bind older history to this account.
             if((plan=="Free" || plan=="Pro" || plan=="Max" || plan=="Ultra") &&
                 planAt.HasValue && planAt.Value<historySince)historySince=planAt.Value;
-            EstimateHistory(data,samples,organizationId.ToString("D"),historySince.ToUnixTimeMilliseconds(),latestTime);
+            EstimateHistory(data,samples,organizationId.ToString("D"),historySince.ToUnixTimeMilliseconds(),latestTime,
+                (after,until)=>CodeActivity==null?0:CodeActivity(current,after,until));
             ApplyWeeklyReset(data,current,organizationId.ToString("D"),at);
         }
         return data;
@@ -423,7 +426,7 @@ sealed class ClaudeDesktopQuota
             window["estimatedResetsAt"]=new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(next,zone)).ToUnixTimeSeconds();
         } catch(TimeZoneNotFoundException) {} catch(InvalidTimeZoneException) {} catch(ArgumentException) {}
     }
-    static void EstimateHistory(JsonObject data,IList samples,string organization,long since,long latest) {
+    static void EstimateHistory(JsonObject data,IList samples,string organization,long since,long latest,Func<long,long,long> activity) {
         var ordered=new SortedDictionary<long,JsonObject>();
         foreach(object sample in samples) {
             var item=sample as JsonObject;
@@ -438,7 +441,14 @@ sealed class ClaudeDesktopQuota
         foreach(var reading in ordered) {
             var five=Number(Field(reading.Value,"fh"));
             var week=Number(Field(reading.Value,"sd"));
-            fiveEstimate=EstimateReset(five,pastFive,reading.Key,before,false,fiveEstimate);
+            long nextFive=EstimateReset(five,pastFive,reading.Key,before,false,fiveEstimate);
+            // History is sampled about every 15 minutes. When a window starts from 0%, the first
+            // Claude Code request between the two samples is a closer start time.
+            if(pastFive==0 && nextFive==reading.Key/1000+5*3600 && nextFive!=fiveEstimate && reading.Key>latest-5*3600*1000L) {
+                long first=activity(before,reading.Key);
+                if(first>before && first<=reading.Key)nextFive=first/1000+5*3600;
+            }
+            fiveEstimate=nextFive;
             weekEstimate=EstimateReset(week,pastWeek,reading.Key,before,true,weekEstimate);
             before=reading.Key;
             pastFive=five;
@@ -491,19 +501,61 @@ sealed class ClaudeDesktopQuota
     // Claude desktop keeps only the account id. Claude Code's login on this PC stores the
     // profile name; use it only when it belongs to the same account.
     static string CodeAccountName(string accountId) {
+        var oauth=CodeAccount(accountId);
+        foreach(var key in new[]{"displayName","fullName"}) {
+            var name=Field(oauth,key) as string;
+            if(!String.IsNullOrWhiteSpace(name) && !name.Contains("@"))return name.Trim();
+        }
+        return null;
+    }
+    static JsonObject CodeAccount(string accountId) {
         try {
             var path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".claude.json");
             var info=new FileInfo(path);
             if(!info.Exists || info.Length>20*1024*1024)return null;
             var oauth=Field(new JavaScriptSerializer{MaxJsonLength=Int32.MaxValue}.Deserialize<JsonObject>(File.ReadAllText(path)),
                 "oauthAccount") as JsonObject;
-            if(!String.Equals(Field(oauth,"accountUuid") as string,accountId,StringComparison.OrdinalIgnoreCase))return null;
-            foreach(var key in new[]{"displayName","fullName"}) {
-                var name=Field(oauth,key) as string;
-                if(!String.IsNullOrWhiteSpace(name) && !name.Contains("@"))return name.Trim();
-            }
+            if(String.Equals(Field(oauth,"accountUuid") as string,accountId,StringComparison.OrdinalIgnoreCase))return oauth;
         } catch(IOException) {} catch(UnauthorizedAccessException) {} catch(ArgumentException) {} catch(InvalidOperationException) {}
         return null;
+    }
+    static readonly Regex CodeTimestamp=new Regex("\"timestamp\"\\s*:\\s*\"([^\"]+)\"");
+    static readonly Dictionary<string,long> codeRequests=new Dictionary<string,long>();
+    // Claude Code shares the five-hour window and logs each model reply locally. Only its
+    // timestamps are read, and only when Claude Code is signed in to the same account.
+    static long FirstCodeRequest(string accountId,long after,long until) {
+        var key=accountId+"|"+after+"|"+until;
+        lock(codeRequests) {
+            long cached;
+            if(codeRequests.TryGetValue(key,out cached))return cached;
+        }
+        long first=0;
+        if(CodeAccount(accountId)!=null) {
+            try {
+                var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".claude","projects");
+                var since=DateTimeOffset.FromUnixTimeMilliseconds(after).UtcDateTime;
+                foreach(var file in new DirectoryInfo(root).EnumerateFiles("*.jsonl",SearchOption.AllDirectories)) {
+                    if(file.LastWriteTimeUtc<since)continue;
+                    using(var stream=Open(file.FullName))using(var reader=new StreamReader(stream)) {
+                        string line;
+                        while((line=reader.ReadLine())!=null) {
+                            if(line.IndexOf("\"type\":\"assistant\"",StringComparison.Ordinal)<0 ||
+                                line.IndexOf("\"model\":\"<synthetic>\"",StringComparison.Ordinal)>=0)continue;
+                            var at=Date(CodeTimestamp.Match(line).Groups[1].Value);
+                            if(!at.HasValue)continue;
+                            long time=at.Value.ToUnixTimeMilliseconds();
+                            if(time>after && time<=until && (first==0 || time<first))first=time;
+                        }
+                    }
+                }
+            } catch(IOException) {return 0;} catch(UnauthorizedAccessException) {return 0;} catch(System.Security.SecurityException) {return 0;}
+        }
+        // A reply is logged when it finishes, so a recent empty result may still change.
+        if(first>0 || until<DateTimeOffset.UtcNow.AddMinutes(-10).ToUnixTimeMilliseconds())lock(codeRequests) {
+            if(codeRequests.Count>50)codeRequests.Clear();
+            codeRequests[key]=first;
+        }
+        return first;
     }
     internal JsonObject Read(int revision,string folder,DateTime? started) {
         try {
