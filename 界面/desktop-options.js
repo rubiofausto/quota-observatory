@@ -5,15 +5,20 @@
         var menu=document.getElementById('themeMenu'), toggle=document.getElementById('themeToggle');
         toggle.title='主题、功能与更新';
         toggle.setAttribute('aria-label',toggle.title);
+        var row=document.createElement('div');
+        row.className='theme-row';
+        Array.prototype.slice.call(menu.querySelectorAll('[data-theme-option]')).forEach(function(option){row.appendChild(option);});
+        menu.appendChild(row);
+        menu.classList.add('desktop-menu');
         var box=document.createElement('div');
         box.className='desktop-options';
-        box.innerHTML='<h2>本机功能</h2>'+
-            '<label><input type="checkbox" id="optMatches">比赛预告和提醒</label>'+
-            '<label><input type="checkbox" id="optNetwork">联网检测和重置预报</label>'+
-            '<label><input type="checkbox" id="optLan">iPhone / iPad 看板</label>'+
-            '<p id="lanGuide"></p><button class="theme-option" id="saveOptions" hidden>保存并重启</button>'+
-            '<h2>v'+config.version+' · 测试版</h2>'+
-            '<button class="theme-option" id="checkUpdate">检查更新</button><p role="status" id="updateState"></p>';
+        box.innerHTML='<h2>功能</h2>'+
+            '<label><input type="checkbox" id="optMatches">比赛提醒</label>'+
+            '<label><input type="checkbox" id="optNetwork">联网预报</label>'+
+            '<label id="lanLabel"><input type="checkbox" id="optLan">手机 / iPad 看板</label>'+
+            '<p class="lan-url" id="lanGuide"></p><button class="theme-option" id="saveOptions" hidden>保存并重启</button>'+
+            '<div class="options-foot"><span>v'+config.version+' · 测试版</span>'+
+            '<button class="theme-option" id="checkUpdate">检查更新</button></div><p role="status" id="updateState"></p>';
         menu.appendChild(box);
         var matches=box.querySelector('#optMatches'), network=box.querySelector('#optNetwork'), lan=box.querySelector('#optLan');
         var save=box.querySelector('#saveOptions'), update=box.querySelector('#checkUpdate'), state=box.querySelector('#updateState');
@@ -23,8 +28,10 @@
         var busy=false;
         function refresh(){
             save.hidden=matches.checked===config.matches && network.checked===config.network && lan.checked===config.lan;
-            box.querySelector('#lanGuide').textContent=lan.checked ?
-                (config.lan?(config.url || tr('连接未成功，请检查局域网和端口','Check your network and port.')):tr('保存后显示访问地址','Save to see the address.'))+tr('\n同一子网免密，仅限可信网络。','\nNo password on this subnet. Trusted networks only.'):'';
+            var guide=box.querySelector('#lanGuide');
+            guide.textContent=lan.checked ?
+                (config.lan?(config.url ? config.url.replace(/^https?:\/\//,'')+' ⓘ' : tr('连接未成功，请检查局域网和端口','Check your network and port.')):tr('保存后显示访问地址','Save to see the address.')):'';
+            guide.title=box.querySelector('#lanLabel').title=tr('同一子网免密，仅限可信网络。','No password on this subnet. Trusted networks only.');
             update.disabled=!save.hidden || busy;
         }
         var updateText='';

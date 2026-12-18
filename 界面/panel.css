@@ -204,7 +204,7 @@ header,.mast,.tools,.section,.card-head,.card-head h3,.check-top,.card-foot,.eye
     -webkit-mask-size: inherit; mask-size: inherit;
 }
 
-.theme-picker { position: relative; z-index: 2; flex: none; }
+.theme-picker { position: relative; z-index: 10; flex: none; }
 #themeToggle {
     -webkit-appearance: none; display: block; position: relative; padding: 0; overflow: visible;
 }
@@ -538,7 +538,23 @@ html[data-theme="brutal"], [data-theme="brutal"] body, [data-theme="brutal"] mai
 [data-theme="brutal"] .safe[data-tone="warning"] { color: #111111; background: #ffe14d; border-color: #111111; }
 [data-theme="brutal"] .safe[data-tone="danger"] { color: #ffffff; background: #ff6b6b; border-color: #111111; }
 
-.desktop-options label { display:flex; align-items:center; gap:8px; padding:8px 10px; font-size:14px; cursor:pointer; }
+.theme-menu.desktop-menu { width:252px; }
+.desktop-menu .theme-row { display:flex; gap:4px; padding:0 2px 4px; }
+.desktop-menu .theme-row .theme-option {
+    flex:1 1 0; min-width:0; height:auto; margin:0; padding:7px 2px 6px; border-radius:8px;
+    flex-direction:column; justify-content:center; gap:5px; font-size:12px; text-align:center;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.desktop-menu .theme-row .theme-swatches { flex:none; width:44px; height:20px; margin:0; }
+.desktop-menu .theme-row .theme-check { display:none; }
+.desktop-menu .theme-row .theme-option[aria-pressed="true"] { font-weight:700; }
+[data-theme="brutal"] .desktop-menu .theme-row .theme-option { font-size:11px; letter-spacing:-.01em; }
+.desktop-options label { display:flex; align-items:center; gap:8px; padding:6px 10px; font-size:14px; cursor:pointer; }
+.desktop-options .lan-url { margin:0 10px 6px 34px; font-size:12px; line-height:1.4; opacity:.75; cursor:help; }
+.options-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:6px 4px 2px; padding:8px 4px 0; border-top:1px solid #35413d; font-size:12px; opacity:.9; }
+[data-theme="light"] .options-foot { border-top-color:#bbc8cf; }
+[data-theme="brutal"] .options-foot { border-top:2px solid #111111; font-weight:700; }
+.desktop-options .options-foot .theme-option { flex:none; width:auto; height:28px; padding:0 10px; font-size:12px; }
 .desktop-options input { margin:0; width:16px; height:16px; accent-color:#56b9b1; }
 .desktop-options p { white-space:pre-line; margin:5px 10px 8px; font-size:13px; line-height:1.55; overflow-wrap:anywhere; user-select:text; }
 .desktop-options p:empty,.desktop-options button[hidden] { display:none; }
