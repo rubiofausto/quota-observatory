@@ -906,14 +906,15 @@ function resetPressMarkup(agent) {
         +'</g></g></svg>';
 }
 function resetPressPeriod(value) {
-    if (!finiteNumber(value) || value<=0) return 0;
-    var clamped=Math.max(1,Math.min(100,value));
-    return +(2+4*(1-clamped/100)).toFixed(2);
+    if (!finiteNumber(value) || value<=60) return 0;
+    var ratio=Math.max(0,Math.min(1,(value-60)/40));
+    return +(2+3*(1-ratio)).toFixed(2);
 }
 function updateResetPress(badge, value, agent) {
     var press=badge.querySelector('.reset-press');
     if (!press) return;
-    if (value===null) {
+    var period=resetPressPeriod(value);
+    if (!period) {
         press.hidden=true;
         return;
     }
@@ -922,17 +923,8 @@ function updateResetPress(badge, value, agent) {
         press.innerHTML=resetPressMarkup(agent);
     }
     press.hidden=false;
-    var period=resetPressPeriod(value);
-    var anims=press.querySelectorAll('.q-anim');
-    if (!period) {
-        press.setAttribute('data-idle','true');
-        for (var i=0;i<anims.length;i++) {
-            anims[i].style.animationDuration='';
-            anims[i].style.webkitAnimationDuration='';
-        }
-        return;
-    }
     press.setAttribute('data-idle','false');
+    var anims=press.querySelectorAll('.q-anim');
     var dur=period+'s';
     for (var j=0;j<anims.length;j++) {
         anims[j].style.animationDuration=dur;
