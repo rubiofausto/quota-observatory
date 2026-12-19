@@ -858,6 +858,87 @@ function renderResetForecast(data) {
         renderForecastBadge(badge,data.forecasts[agent] || {},agent);
     });
 }
+function resetPressMarkup(agent) {
+    var uid=(agent||'codex').replace(/[^a-z0-9]/gi,'');
+    return '<svg viewBox="0 0 68 58" aria-hidden="true">'
+        +'<defs>'
+        +'<radialGradient id="rpDome-'+uid+'" cx="38%" cy="32%" r="65%">'
+        +'<stop offset="0%" stop-color="#ff7a7a"/><stop offset="52%" stop-color="#ec3636"/><stop offset="100%" stop-color="#c41c1c"/>'
+        +'</radialGradient>'
+        +'<linearGradient id="rpCyl-'+uid+'" x1="0" y1="0" x2="1" y2="0">'
+        +'<stop offset="0%" stop-color="#961515"/><stop offset="35%" stop-color="#c92323"/><stop offset="75%" stop-color="#b51b1b"/><stop offset="100%" stop-color="#871111"/>'
+        +'</linearGradient>'
+        +'</defs>'
+        +'<ellipse class="q-ripple q-anim" cx="34" cy="40" rx="22" ry="9" fill="none" stroke-width="2.2"/>'
+        +'<g class="q-base q-anim">'
+        +'<rect x="6" y="45" width="56" height="12.5" rx="6" fill="rgba(15,35,45,.16)"/>'
+        +'<path class="q-base-side" d="M9 43 L59 43 L62 49.5 C62.5 51.5,60.8 53.5,58.2 53.5 L9.8 53.5 C7.2 53.5,5.5 51.5,6 49.5 Z" stroke-width="1.8" stroke-linejoin="round"/>'
+        +'<path class="q-base-top" d="M12.5 34.5 L55.5 34.5 C57.6 34.5,59.3 36,59.8 38 L61.6 44.5 C62.2 46.8,60.4 48.8,57.8 48.8 L10.2 48.8 C7.6 48.8,5.8 46.8,6.4 44.5 L8.2 38 C8.7 36,10.4 34.5,12.5 34.5 Z" stroke-width="1.8" stroke-linejoin="round"/>'
+        +'<circle class="q-rivet" cx="12.5" cy="38.2" r="1.35"/><circle class="q-rivet" cx="55.5" cy="38.2" r="1.35"/>'
+        +'<circle class="q-rivet" cx="11.2" cy="45.4" r="1.45"/><circle class="q-rivet" cx="56.8" cy="45.4" r="1.45"/>'
+        +'<ellipse class="q-socket" cx="34" cy="41.5" rx="20.5" ry="7.4" stroke-width="1.3"/>'
+        +'</g>'
+        +'<g class="q-cap q-anim">'
+        +'<path class="q-cap-part" d="M16 34 L16 40.5 A18 6.8 0 0 0 52 40.5 L52 34 Z" fill="url(#rpCyl-'+uid+')" stroke-width="1.8" stroke-linejoin="round"/>'
+        +'<ellipse class="q-cap-part" cx="34" cy="34" rx="18" ry="8.4" fill="url(#rpDome-'+uid+')" stroke-width="1.8"/>'
+        +'<path d="M21.5 31.2 C24.5 28.6,30.5 27.8,35 28.3" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity=".72"/>'
+        +'<circle cx="19.8" cy="33" r="1" fill="#ffffff" opacity=".7"/>'
+        +'<text x="34" y="37" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="8.2" font-weight="900" letter-spacing=".3" fill="#ffffff" style="paint-order:stroke;stroke:rgba(130,15,15,.55);stroke-width:1.1px">RESET</text>'
+        +'</g>'
+        +'<g class="q-burst q-anim" stroke-linecap="round">'
+        +'<line class="q-burst-a" x1="20" y1="23" x2="14.5" y2="18.5" stroke-width="2"/>'
+        +'<line class="q-burst-b" x1="28.5" y1="19.5" x2="27" y2="13.5" stroke-width="2"/>'
+        +'<line class="q-burst-b" x1="15.5" y1="30" x2="10" y2="29" stroke-width="1.8"/>'
+        +'<circle class="q-burst-dot" cx="13.5" cy="23.5" r="1.35"/>'
+        +'</g>'
+        +'<g class="q-whoosh q-anim" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity=".65">'
+        +'<path d="M51 3.5 C56 3.8,60.5 6,63.5 9.5"/><path d="M54.5 1.2 C59 1.6,62.5 3.4,65 6.5" stroke-dasharray="2.5 2.5"/>'
+        +'</g>'
+        +'<g transform="translate(-7,-1) rotate(-8 56 18)"><g class="q-hand q-anim">'
+        +'<path class="q-cuff" d="M63.5 10.5 L71.5 7.4 C73.2 6.7,75 7.6,75.7 9.3 L77.6 14.3 C78.3 16,77.4 17.8,75.7 18.5 L67.7 21.8 Z" stroke-width="1.75" stroke-linejoin="round"/>'
+        +'<path d="M65 12.1 L67.4 18.2" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" opacity=".65"/>'
+        +'<path class="q-glove" d="M64.2 12.6 C58.8 11.8,52.5 13.8,48.8 17.6 L38.2 26.2 C36.2 27.8,36.6 30.6,38.8 31.2 C40.4 31.6,42 31,43.5 29.8 L50.4 24.4 C50.8 26.8,52.8 28.2,55.2 27.6 C56.8 28.8,59.4 28.4,60.8 27 C63.1 27.3,65.5 26,66.7 23.8 L68.4 20.4 Z" stroke-width="1.8" stroke-linejoin="round"/>'
+        +'<path class="q-glove-shade" d="M50.8 23.8 C52 26.2,54.6 27,57.2 26.5 C59.8 27.4,63.4 25.8,65.8 22.4" fill="none" stroke-width="2" stroke-linecap="round"/>'
+        +'<path class="q-ink" d="M53.6 22.8 C54.4 24.3,55.1 25.5,55.5 26.7" fill="none" stroke-width="1.35" stroke-linecap="round"/>'
+        +'<path class="q-ink" d="M57.6 21.6 C58.5 23,59.2 24.2,59.7 25.5" fill="none" stroke-width="1.35" stroke-linecap="round"/>'
+        +'<path class="q-glove" d="M51.4 15.6 C48.9 13.6,45.3 14.2,44.8 16.7 C44.3 18.7,46.6 20.1,49.2 19.6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>'
+        +'<ellipse cx="57.8" cy="16" rx="2.4" ry="1.1" transform="rotate(-18 57.8 16)" fill="#ffffff" opacity=".85"/>'
+        +'</g></g></svg>';
+}
+function resetPressPeriod(value) {
+    if (!finiteNumber(value) || value<=0) return 0;
+    var clamped=Math.max(1,Math.min(100,value));
+    return +(2+4*(1-clamped/100)).toFixed(2);
+}
+function updateResetPress(badge, value, agent) {
+    var press=badge.querySelector('.reset-press');
+    if (!press) return;
+    if (value===null) {
+        press.hidden=true;
+        return;
+    }
+    if (press.dataset.agent!==agent) {
+        press.dataset.agent=agent;
+        press.innerHTML=resetPressMarkup(agent);
+    }
+    press.hidden=false;
+    var period=resetPressPeriod(value);
+    var anims=press.querySelectorAll('.q-anim');
+    if (!period) {
+        press.setAttribute('data-idle','true');
+        for (var i=0;i<anims.length;i++) {
+            anims[i].style.animationDuration='';
+            anims[i].style.webkitAnimationDuration='';
+        }
+        return;
+    }
+    press.setAttribute('data-idle','false');
+    var dur=period+'s';
+    for (var j=0;j<anims.length;j++) {
+        anims[j].style.animationDuration=dur;
+        anims[j].style.webkitAnimationDuration=dur;
+    }
+}
 function renderForecastBadge(badge, data, agent) {
     var value=data.probability;
     if (!finiteNumber(value) || value<0 || value>100) value=null;
@@ -872,6 +953,7 @@ function renderForecastBadge(badge, data, agent) {
     badge.setAttribute('aria-label',description);
     badge.hidden=false;
     badge.parentNode.classList.add('has-forecast');
+    updateResetPress(badge,value,agent);
     drawMeteorRail(badge.querySelector('.meteor-canvas'),value,agent);
 }
 function refreshLanguage() {

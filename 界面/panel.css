@@ -135,9 +135,82 @@ header,.mast,.tools,.section,.card-head,.card-head h3,.check-top,.card-foot,.eye
 .meteor-rider { position: absolute; bottom: 19px; width: 110px; height: 52px; pointer-events: none; }
 .meteor-words { position: absolute; bottom: 28px; font-size: 17px; font-weight: 600; white-space: nowrap; }
 .reset-probability b {
-    flex: none; width: 65px; text-align: right; transform: translateY(-5px);
+    flex: none; width: 58px; margin-left: 7px; text-align: center; transform: translateY(-5px);
     font-size: 20px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
     letter-spacing: -.02em;
+}
+.reset-press {
+    position: absolute; right: 1px; bottom: 26px; width: 56px; height: 45px;
+    pointer-events: none; overflow: visible;
+}
+.reset-press[hidden] { display: none; }
+.reset-press svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.reset-press .q-base-side { fill: #16242b; stroke: #0c1a21; }
+.reset-press .q-base-top { fill: #2c404a; stroke: #0c1a21; }
+.reset-press .q-rivet { fill: #4d6975; }
+.reset-press .q-socket { fill: rgba(18,35,44,.22); stroke: #0c1a21; }
+.reset-press .q-cap-part { stroke: #0c1a21; }
+.reset-press .q-glove { fill: #f4fbff; stroke: #0c1a21; }
+.reset-press .q-glove-shade { stroke: #b9d7e3; }
+.reset-press .q-ink { stroke: #0c1a21; }
+.reset-press .q-cuff { fill: currentColor; stroke: #0c1a21; }
+.reset-press .q-burst-a { stroke: #ff6b6b; }
+.reset-press .q-burst-dot { fill: #ff6b6b; }
+.reset-press .q-burst-b { stroke: #ffd166; }
+.reset-press .q-ripple { stroke: rgba(255,92,92,.58); transform-origin: 34px 40px; animation: qResetRipple 2s ease-out infinite; }
+.reset-press .q-hand { transform-origin: 58px 14px; animation: qResetTap 2s cubic-bezier(.4,0,.2,1) infinite; }
+.reset-press .q-cap { transform-origin: 34px 41px; animation: qResetCap 2s cubic-bezier(.4,0,.2,1) infinite; }
+.reset-press .q-base { transform-origin: 34px 48px; animation: qResetBase 2s cubic-bezier(.4,0,.2,1) infinite; }
+.reset-press .q-burst { transform-origin: 34px 28px; animation: qResetBurst 2s ease-out infinite; }
+.reset-press .q-whoosh { animation: qResetWhoosh 2s ease-out infinite; }
+.reset-press[data-idle="true"] .q-hand,
+.reset-press[data-idle="true"] .q-cap,
+.reset-press[data-idle="true"] .q-base,
+.reset-press[data-idle="true"] .q-burst,
+.reset-press[data-idle="true"] .q-ripple,
+.reset-press[data-idle="true"] .q-whoosh {
+    animation: none;
+}
+.reset-press[data-idle="true"] .q-hand { transform: translate(2.2px, -5.5px) rotate(9deg); }
+.reset-press[data-idle="true"] .q-burst,
+.reset-press[data-idle="true"] .q-ripple,
+.reset-press[data-idle="true"] .q-whoosh { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+    .reset-press .q-hand, .reset-press .q-cap, .reset-press .q-base,
+    .reset-press .q-burst, .reset-press .q-ripple, .reset-press .q-whoosh { animation: none; }
+    .reset-press .q-hand { transform: translate(2.2px, -5.5px) rotate(9deg); }
+    .reset-press .q-burst, .reset-press .q-ripple, .reset-press .q-whoosh { opacity: 0; }
+}
+@keyframes qResetTap {
+    0%, 66%  { transform: translate(2.2px, -5.8px) rotate(10deg); }
+    74%      { transform: translate(2.5px, -6.6px) rotate(11deg); }
+    81%      { transform: translate(-1px, 3.8px) rotate(-6deg) scaleY(.95); }
+    91%      { transform: translate(2px, -5.2px) rotate(9deg); }
+    100%     { transform: translate(2.2px, -5.8px) rotate(10deg); }
+}
+@keyframes qResetCap {
+    0%, 76%  { transform: translateY(0) scale(1, 1); }
+    82%      { transform: translateY(4.2px) scale(1.07, .87); }
+    92%      { transform: translateY(-.5px) scale(.98, 1.03); }
+    100%     { transform: translateY(0) scale(1, 1); }
+}
+@keyframes qResetBase {
+    0%, 78%, 92%, 100% { transform: scale(1, 1); }
+    83%      { transform: scale(1.035, .95); }
+}
+@keyframes qResetBurst {
+    0%, 76%  { opacity: 0; transform: scale(.45); }
+    82%      { opacity: 1; transform: scale(1.06); }
+    94%, 100%{ opacity: 0; transform: scale(1.28); }
+}
+@keyframes qResetRipple {
+    0%, 78%  { opacity: 0; transform: scale(.72); }
+    83%      { opacity: .82; transform: scale(1.02); }
+    96%, 100%{ opacity: 0; transform: scale(1.36); }
+}
+@keyframes qResetWhoosh {
+    0%, 72%, 94%, 100% { opacity: 0; }
+    80%      { opacity: .82; }
 }
 .reset-probability { color: #7eeaff; }
 .claude .reset-probability { color: #ffbc94; }
@@ -330,6 +403,19 @@ html[data-theme="light"], [data-theme="light"] body, [data-theme="light"] main {
     background: repeating-linear-gradient(to top, transparent 0, transparent calc(20% - 1px), rgba(32,60,74,.20) calc(20% - 1px), rgba(32,60,74,.20) 20%);
 }
 [data-theme="light"] .card .reset-probability::before { background: #bbc8cf; }
+[data-theme="light"] .reset-press .q-base-side { fill: #a6b9c4; stroke: #243b47; }
+[data-theme="light"] .reset-press .q-base-top { fill: #e8f0f4; stroke: #243b47; }
+[data-theme="light"] .reset-press .q-rivet { fill: #899fa9; }
+[data-theme="light"] .reset-press .q-socket { stroke: #243b47; }
+[data-theme="light"] .reset-press .q-cap-part { stroke: #243b47; }
+[data-theme="light"] .reset-press .q-glove { fill: #ffffff; stroke: #243b47; }
+[data-theme="light"] .reset-press .q-glove-shade { stroke: #d8e6ee; }
+[data-theme="light"] .reset-press .q-ink { stroke: #243b47; }
+[data-theme="light"] .reset-press .q-cuff { stroke: #243b47; }
+[data-theme="light"] .reset-press .q-burst-a { stroke: #ff4d4f; }
+[data-theme="light"] .reset-press .q-burst-dot { fill: #ff4d4f; }
+[data-theme="light"] .reset-press .q-burst-b { stroke: #ff9f1c; }
+[data-theme="light"] .reset-press .q-ripple { stroke: rgba(235,64,64,.48); }
 [data-theme="light"] .reset-probability { color: #096f8a; }
 [data-theme="light"] .claude .reset-probability { color: #9f4a2a; }
 [data-theme="light"] .antigravity .reset-probability { color: #815509; }
@@ -490,6 +576,19 @@ html[data-theme="brutal"], [data-theme="brutal"] body, [data-theme="brutal"] mai
 [data-theme="brutal"] .card .reset-probability { color: #111111; }
 [data-theme="brutal"] .card .reset-probability::before { height: 2px; background: #111111; }
 [data-theme="brutal"] .reset-probability b { font-weight: 800; }
+[data-theme="brutal"] .reset-press .q-base-side { fill: #d8d4c5; stroke: #111111; }
+[data-theme="brutal"] .reset-press .q-base-top { fill: #fffdf5; stroke: #111111; }
+[data-theme="brutal"] .reset-press .q-rivet { fill: #111111; }
+[data-theme="brutal"] .reset-press .q-socket { stroke: #111111; }
+[data-theme="brutal"] .reset-press .q-cap-part { stroke: #111111; }
+[data-theme="brutal"] .reset-press .q-glove { fill: #ffffff; stroke: #111111; }
+[data-theme="brutal"] .reset-press .q-glove-shade { stroke: #e5e5e5; }
+[data-theme="brutal"] .reset-press .q-ink { stroke: #111111; }
+[data-theme="brutal"] .reset-press .q-cuff { stroke: #111111; }
+[data-theme="brutal"] .reset-press .q-burst-a { stroke: #ef4444; }
+[data-theme="brutal"] .reset-press .q-burst-dot { fill: #ef4444; }
+[data-theme="brutal"] .reset-press .q-burst-b { stroke: #111111; }
+[data-theme="brutal"] .reset-press .q-ripple { stroke: rgba(17,17,17,.45); }
 [data-theme="brutal"] .other-account:not([hidden]) {
     border-top: 2px solid #111111; color: #111111;
 }
