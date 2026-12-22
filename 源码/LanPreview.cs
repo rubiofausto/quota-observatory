@@ -8,6 +8,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
@@ -15,6 +16,7 @@ sealed class LanPreview : IDisposable
 {
     const int Port = 18080;
     readonly TcpListener listener;
+    volatile bool stopped;
     readonly byte[] address;
     readonly byte[] mask;
     readonly string host;
@@ -107,37 +109,56 @@ sealed class LanPreview : IDisposable
         Task.Run((Action)Serve);
     }
 
-    public static LanPreview TryStart(Action requestMatchRefresh,DesktopPreferences preferences) {
-        try {
-            foreach(var adapter in NetworkInterface.GetAllNetworkInterfaces()) {
-                if(adapter.OperationalStatus!=OperationalStatus.Up)continue;
-                var properties=adapter.GetIPProperties();
-                foreach(var gateway in properties.GatewayAddresses) {
-                    if(gateway.Address.AddressFamily!=AddressFamily.InterNetwork || gateway.Address.Equals(IPAddress.Any))continue;
-                    foreach(var local in properties.UnicastAddresses) {
-                        if(local.Address.AddressFamily!=AddressFamily.InterNetwork)continue;
-                        var ip=local.Address.GetAddressBytes();
-                        if(ip[0]==10 || (ip[0]==172 && ip[1]>=16 && ip[1]<=31) || (ip[0]==192 && ip[1]==168))
-                            return new LanPreview(local.Address,local.IPv4Mask,requestMatchRefresh,preferences);
-                    }
+    // 可供手机访问的本机局域网地址和子网掩码。
+    static List<Tuple<IPAddress,IPAddress>> LocalAddresses() {
+        var result=new List<Tuple<IPAddress,IPAddress>>();
+        foreach(var adapter in NetworkInterface.GetAllNetworkInterfaces()) {
+            if(adapter.OperationalStatus!=OperationalStatus.Up)continue;
+            var properties=adapter.GetIPProperties();
+            foreach(var gateway in properties.GatewayAddresses) {
+                if(gateway.Address.AddressFamily!=AddressFamily.InterNetwork || gateway.Address.Equals(IPAddress.Any))continue;
+                foreach(var local in properties.UnicastAddresses) {
+                    if(local.Address.AddressFamily!=AddressFamily.InterNetwork)continue;
+                    var ip=local.Address.GetAddressBytes();
+                    if(ip[0]==10 || (ip[0]==172 && ip[1]>=16 && ip[1]<=31) || (ip[0]==192 && ip[1]==168))
+                        result.Add(Tuple.Create(local.Address,local.IPv4Mask));
                 }
             }
+        }
+        return result;
+    }
+
+    public static LanPreview TryStart(Action requestMatchRefresh,DesktopPreferences preferences) {
+        try {
+            foreach(var local in LocalAddresses())
+                return new LanPreview(local.Item1,local.Item2,requestMatchRefresh,preferences);
         } catch(IOException) {} catch(SocketException) {} catch(NetworkInformationException) {}
         return null;
     }
 
-    void Serve() {
+    // 地址还在、端口还能连上才算可用；断网、换 IP 后由主窗口重新启动。
+    internal bool Reachable() {
         try {
-            while(true) {
-                AcceptClient(listener.AcceptTcpClient());
-            }
-        } catch(SocketException) {} catch(InvalidOperationException) {}
+            var local=new IPAddress(address);
+            if(!LocalAddresses().Exists(item=>item.Item1.Equals(local)))return false;
+            using(var client=new TcpClient())
+                return client.ConnectAsync(local,Port).Wait(1000);
+        } catch(AggregateException) {} catch(SocketException) {} catch(NetworkInformationException) {}
+        return false;
+    }
+
+    void Serve() {
+        while(!stopped) {
+            try { AcceptClient(listener.AcceptTcpClient()); }
+            catch(SocketException) { if(!stopped)Thread.Sleep(200); }
+            catch(InvalidOperationException) { return; }
+        }
     }
 
     async void AcceptClient(TcpClient client) {
         using(client) {
             try {await ServeClient(client);}
-            catch(IOException) {} catch(SocketException) {}
+            catch(IOException) {} catch(SocketException) {} catch(InvalidOperationException) {}
         }
     }
 
@@ -278,5 +299,5 @@ sealed class LanPreview : IDisposable
         if(body!=null)stream.Write(body,0,body.Length);
     }
 
-    public void Dispose() {listener.Stop();}
+    public void Dispose() {stopped=true;listener.Stop();}
 }

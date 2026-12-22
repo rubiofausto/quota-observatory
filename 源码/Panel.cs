@@ -309,6 +309,10 @@ internal sealed class PanelWindow : Form
 
 	private LanPreview preview;
 
+	private readonly Timer lanTimer = new Timer();
+
+	private bool checkingLan;
+
 	private CoreWebView2Environment networkEnvironment;
 
 	private bool readingResetForecast;
@@ -467,6 +471,11 @@ internal sealed class PanelWindow : Form
 				await matchSchedule.Refresh(PublishMatchSchedule, true);
 			}
 		};
+		lanTimer.Interval = 10000;
+		lanTimer.Tick += async delegate
+		{
+			await CheckLan();
+		};
 		sessionDelay.Interval = 100;
 		sessionDelay.Tick += async delegate
 		{
@@ -580,8 +589,9 @@ internal sealed class PanelWindow : Form
 				{
 					args.Cancel = !args.Uri.StartsWith("https://quota-panel.local/index.html", StringComparison.Ordinal);
 				};
-				if (preferences.lan && preview == null)
+				if (preferences.lan && preview == null && !checkingLan)
 					preview = LanPreview.TryStart(preferences.matches ? (Action)RequestTabletMatchRefresh : null, preferences);
+				if (preferences.lan) lanTimer.Start();
 				string optionsScript = File.ReadAllText(Path.Combine(uiDir, "desktop-options.js"), Encoding.UTF8);
 				await core.AddScriptToExecuteOnDocumentCreatedAsync(preferences.Script(preview) + optionsScript);
 				if (preferences.matches)
@@ -637,7 +647,7 @@ internal sealed class PanelWindow : Form
 					case "language:zh":
 						Program.English = command == "language:en";
 						Text = Program.Tr(Program.Title, Program.EnglishTitle);
-						tray.Text = Text;
+						tray.Text = Text + " v" + PortableUpdate.Current;
 						break;
 					case "checkUpdate":
 						if (updating) break;
@@ -777,6 +787,7 @@ internal sealed class PanelWindow : Form
 				grokPersistence.Dispose();
 			}
 			if (grokLogin != null) grokLogin.Dispose();
+			lanTimer.Dispose();
 			if (preview != null)
 			{
 				preview.Dispose();
@@ -856,6 +867,40 @@ internal sealed class PanelWindow : Form
 				preview.MatchData = Encoding.UTF8.GetBytes(text);
 			}
 			PostToPanel(text);
+		}
+	}
+
+	// Restarts the phone dashboard after the network drops, comes up late or changes address.
+	private async Task CheckLan()
+	{
+		if (checkingLan) return;
+		checkingLan = true;
+		try
+		{
+			LanPreview current = preview;
+			if (current != null)
+			{
+				if (await Task.Run(() => current.Reachable())) return;
+				current.Dispose();
+				if (base.IsDisposed || base.Disposing) return;
+				preview = null;
+			}
+			LanPreview next = await Task.Run(() => LanPreview.TryStart(preferences.matches ? (Action)RequestTabletMatchRefresh : null, preferences));
+			if (base.IsDisposed || base.Disposing)
+			{
+				if (next != null) next.Dispose();
+				return;
+			}
+			preview = next;
+			if (current == null && next == null) return;
+			PostToPanel(new JavaScriptSerializer().Serialize(new { type = "lanUrl", url = next == null ? null : next.Url }));
+			if (next == null) return;
+			UpdateMobileData();
+			if (preferences.matches) PublishMatchSchedule();
+		}
+		finally
+		{
+			checkingLan = false;
 		}
 	}
 
@@ -1033,7 +1078,7 @@ internal sealed class PanelWindow : Form
 		tray = new NotifyIcon
 		{
 			Icon = base.Icon,
-			Text = this.Text,
+			Text = this.Text + " v" + PortableUpdate.Current,
 			ContextMenuStrip = menu,
 			Visible = true
 		};

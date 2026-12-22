@@ -80,7 +80,7 @@ Opens on the main screen by default; no graphics card setting needed. Bluetooth 
 
 1. Connect your PC and phone or tablet to the same home network. Turn on the dashboard, restart, then click the palette on the PC again.
 2. In Safari, type the full address shown in the menu, including `http://` at the start and `:18080` at the end. Keep the PC app running.
-3. You can add it to your home screen from Safari's Share menu. If your PC changes networks, restart the dashboard and check the address again. If it won't connect, check for guest networks, device isolation or firewall limits.
+3. You can add it to your home screen from Safari's Share menu. If your PC changes networks, the dashboard recovers by itself within about 20 seconds; the address may change, so check it again in the palette menu. If it won't connect, check for guest networks, device isolation or firewall limits.
 
 ### Updates and local data
 

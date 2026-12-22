@@ -60,6 +60,7 @@
             bridge.postMessage('checkUpdate');
         };
         bridge.addEventListener('message',function(e){
+            if(e.data.type==='lanUrl'){config.url=e.data.url;refresh();return;}
             if(e.data.type!=='updateStatus')return;
             updateText=e.data.text || '';
             showUpdate();

@@ -13,7 +13,7 @@ using System.Windows.Forms;
 
 static class PortableUpdate
 {
-    internal const string Current="0.5.0";
+    internal const string Current="0.5.1";
     const string Repo="rubiofausto/quota-observatory";
     const string Package="quota-observatory-win-x64.zip";
     const string ProgramFile="余量观测台.exe";
