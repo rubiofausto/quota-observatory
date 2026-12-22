@@ -167,7 +167,7 @@ internal static class Program
 
 internal sealed class PanelWindow : Form
 {
-	private readonly WebView2 browser = new WebView2();
+	private WebView2 browser = new WebView2();
 
 	private readonly Timer timer = new Timer();
 
@@ -440,9 +440,7 @@ internal sealed class PanelWindow : Form
 		base.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
 		CreateTray();
 		BackColor = Color.FromArgb(12, 16, 21);
-		browser.DefaultBackgroundColor = BackColor;
-		browser.Dock = DockStyle.Fill;
-		base.Controls.Add(browser);
+		AddBrowser();
 		timer.Interval = 300000;
 		timer.Tick += async delegate
 		{
@@ -535,7 +533,8 @@ internal sealed class PanelWindow : Form
 		{
 			UpdateMatchRefreshInterval();
 		};
-		base.Shown += async delegate
+		Func<Task> startBrowser = null;
+		startBrowser = async delegate
 		{
 			try
 			{
@@ -543,6 +542,19 @@ internal sealed class PanelWindow : Form
 				CoreWebView2Environment env = (networkEnvironment = await CoreWebView2Environment.CreateAsync(null, profile));
 				await browser.EnsureCoreWebView2Async(env);
 				CoreWebView2 core = browser.CoreWebView2;
+				core.ProcessFailed += async delegate(object sender, CoreWebView2ProcessFailedEventArgs args)
+				{
+					if (args.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited)
+					{
+						core.Reload();
+						return;
+					}
+					if (args.ProcessFailedKind != CoreWebView2ProcessFailedKind.BrowserProcessExited) return;
+					await Task.Delay(1000);
+					if (base.IsDisposed || base.Disposing) return;
+					ReplaceBrowser();
+					await startBrowser();
+				};
 				core.Settings.AreDefaultContextMenusEnabled = false;
 				core.Settings.IsZoomControlEnabled = false;
 				string uiDir = Path.Combine(Application.StartupPath, "界面");
@@ -711,9 +723,14 @@ internal sealed class PanelWindow : Form
 			}
 			catch (Exception ex)
 			{
+				if (base.IsDisposed || base.Disposing) return;
 				MessageBox.Show(Program.Tr("看板启动失败：", "Dashboard failed to start: ") + ex.Message, Text);
 				ExitProgram();
 			}
+		};
+		base.Shown += async delegate
+		{
+			await startBrowser();
 		};
 		base.FormClosed += delegate
 		{
@@ -794,10 +811,39 @@ internal sealed class PanelWindow : Form
 		};
 	}
 
+	private void AddBrowser()
+	{
+		browser.DefaultBackgroundColor = BackColor;
+		browser.Dock = DockStyle.Fill;
+		base.Controls.Add(browser);
+	}
+
+	// The control cannot be reused after its browser process dies.
+	private void ReplaceBrowser()
+	{
+		base.Controls.Remove(browser);
+		browser.Dispose();
+		browser = new WebView2();
+		claudeJson = null;
+		matchPageOpen = false;
+		deviceBatteryOpen = false;
+		AddBrowser();
+	}
+
+	private void PostToPanel(string json)
+	{
+		try
+		{
+			if (browser.CoreWebView2 != null) browser.CoreWebView2.PostWebMessageAsJson(json);
+		}
+		catch (InvalidOperationException) { }
+		catch (COMException) { }
+	}
+
 	private void SendUpdateStatus(string text, bool busy)
 	{
 		if (!IsDisposed && !Disposing && browser.CoreWebView2 != null)
-			browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new { type = "updateStatus", text, busy }));
+			PostToPanel(new JavaScriptSerializer().Serialize(new { type = "updateStatus", text, busy }));
 	}
 
 	private void PublishMatchSchedule()
@@ -809,10 +855,7 @@ internal sealed class PanelWindow : Form
 			{
 				preview.MatchData = Encoding.UTF8.GetBytes(text);
 			}
-			if (browser.CoreWebView2 != null)
-			{
-				browser.CoreWebView2.PostWebMessageAsJson(text);
-			}
+			PostToPanel(text);
 		}
 	}
 
@@ -923,7 +966,7 @@ internal sealed class PanelWindow : Form
 			catch (Exception)
 			{
 			}
-			if (!base.IsDisposed && !base.Disposing && deviceBatteryOpen && base.Visible)
+			if (!base.IsDisposed && !base.Disposing && deviceBatteryOpen && base.Visible && browser.CoreWebView2 != null)
 			{
 				string payload = new JavaScriptSerializer().Serialize(new
 				{
@@ -1177,7 +1220,7 @@ internal sealed class PanelWindow : Form
 		if (text != null && !(text == lastAgent))
 		{
 			lastAgent = text;
-			browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(new
+			PostToPanel(new JavaScriptSerializer().Serialize(new
 			{
 				type = "agentActivity",
 				agent = text
@@ -1269,7 +1312,7 @@ internal sealed class PanelWindow : Form
 			claudeQuota = data;
 			claudeJson = text;
 			RefreshFloatingQuota();
-			browser.CoreWebView2.PostWebMessageAsJson(text);
+			PostToPanel(text);
 			UpdateMobileData();
 		}
 	}
@@ -1443,7 +1486,7 @@ internal sealed class PanelWindow : Form
 		data = antigravityHistory.Card("antigravity", data, scope as string);
 		antigravityQuota = data;
 		RefreshFloatingQuota();
-		browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(data));
+		PostToPanel(new JavaScriptSerializer().Serialize(data));
 		UpdateMobileData();
 	}
 
@@ -1555,7 +1598,7 @@ internal sealed class PanelWindow : Form
 		data = grokHistory.Card("grok", data, scope as string);
 		grokQuota = data;
 		RefreshFloatingQuota();
-		browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(data));
+		PostToPanel(new JavaScriptSerializer().Serialize(data));
 		UpdateMobileData();
 	}
 
@@ -1796,7 +1839,7 @@ internal sealed class PanelWindow : Form
 				result = result,
 				at = DateTime.UtcNow.ToString("o")
 			};
-			browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(obj));
+			PostToPanel(new JavaScriptSerializer().Serialize(obj));
 		}
 	}
 
@@ -1886,7 +1929,7 @@ internal sealed class PanelWindow : Form
 			{
 				tabletNetworkScores = IppureScores.Message(result, scores);
 				UpdateMobileData();
-				browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(tabletNetworkScores));
+				PostToPanel(new JavaScriptSerializer().Serialize(tabletNetworkScores));
 			}
 		}
 	}
@@ -1927,7 +1970,7 @@ internal sealed class PanelWindow : Form
 				type = "resetForecast",
 				forecasts = forecasts
 			};
-			browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(message));
+			PostToPanel(new JavaScriptSerializer().Serialize(message));
 		}
 		finally
 		{
@@ -2058,7 +2101,7 @@ internal sealed class PanelWindow : Form
 		mobileQuota = codexHistory.Card("codex", data, owner);
 		RefreshFloatingQuota();
 		UpdateMobileData();
-		browser.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(mobileQuota));
+		PostToPanel(new JavaScriptSerializer().Serialize(mobileQuota));
 	}
 
 	private void SetMobileAgentOrder(string value)

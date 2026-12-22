@@ -27,6 +27,7 @@ sealed class FloatingQuotaWindow : Form
 
     const int LogicalSize=72;
     const int WmDpiChanged=0x02e0;
+    const int WmDisplayChange=0x007e;
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr handle);
 
     readonly Dictionary<string,Palette> palettes = new Dictionary<string,Palette>{
@@ -39,6 +40,7 @@ sealed class FloatingQuotaWindow : Form
     readonly Action openPanel;
     readonly OrbNetwork network = new OrbNetwork();
     readonly Timer paintTimer = new Timer {Interval=40};
+    readonly Timer screenDelay = new Timer {Interval=500};
     readonly Stopwatch rotation = new Stopwatch();
     readonly Stopwatch glow = new Stopwatch();
     Bitmap foreground;
@@ -67,12 +69,17 @@ sealed class FloatingQuotaWindow : Form
             if(glow.ElapsedMilliseconds>=560)glow.Reset();
             Invalidate();
         };
+        screenDelay.Tick+=(sender,e)=>{
+            screenDelay.Stop();
+            if(Visible)SnapTo(docked);
+        };
         ClientSize=new Size(LogicalSize,LogicalSize);
         var area=screen.WorkingArea;
-        Location=ClampPosition(ReadPosition(new Point(area.Right-LogicalSize-28,area.Bottom-LogicalSize-28)));
+        // home 保留用户原来放的位置；屏幕暂时少一块时只是临时挪进来，接回后还能回去。
+        home=ReadPosition(new Point(area.Right-LogicalSize-28,area.Bottom-LogicalSize-28));
+        Location=ClampPosition(home);
         ResizeForDpi(GetDpiForWindow(Handle));
-        Location=ClampPosition(Location);
-        home=Location;
+        Location=ClampPosition(home);
         try { if(File.Exists(ReleasedFile))released.UnionWith(File.ReadAllText(ReleasedFile).Split(new[]{','},StringSplitOptions.RemoveEmptyEntries)); }
         catch(IOException) {} catch(UnauthorizedAccessException) {}
         SetQuota("codex",null);
@@ -89,7 +96,12 @@ sealed class FloatingQuotaWindow : Form
     Point DockPoint(InputDock.Target target) {
         var box=target.Box;
         var gap=(int)Math.Round(28*Width/(float)LogicalSize);
-        return new Point(box.Left-gap-Width,box.Top+(box.Height-Height)/2);
+        var area=Screen.FromRectangle(box).WorkingArea;
+        var x=box.Left-gap-Width;
+        // 左边放不下时先贴紧，再不行放到右边，不跑到隔壁屏幕，也不盖住聊天框。
+        if(x<area.Left)x=box.Left-Width>=area.Left?area.Left:box.Right+gap;
+        return new Point(Math.Max(area.Left,Math.Min(x,area.Right-Width)),
+            Math.Max(area.Top,Math.Min(box.Top+(box.Height-Height)/2,area.Bottom-Height)));
     }
 
     void StopDock() {
@@ -119,7 +131,21 @@ sealed class FloatingQuotaWindow : Form
 
     protected override bool ShowWithoutActivation { get { return true; } }
 
+    // 点小球不抢键盘焦点，也不进 Alt+Tab，免得 Alt+F4 误关小球。
+    protected override CreateParams CreateParams {
+        get {
+            var parameters=base.CreateParams;
+            parameters.ExStyle|=0x08000080;
+            return parameters;
+        }
+    }
+
     protected override void WndProc(ref Message message) {
+        if(message.Msg==WmDisplayChange) {
+            // 等系统更新完屏幕信息再归位。
+            screenDelay.Stop();
+            screenDelay.Start();
+        }
         if(message.Msg==WmDpiChanged) {
             ResizeForDpi((uint)(message.WParam.ToInt64()&0xffff));
             if(docked!=null)SnapTo(docked);
@@ -324,6 +350,7 @@ sealed class FloatingQuotaWindow : Form
             EndDrag();
             return;
         }
+        SnapTo(docked);
         if(!Region.IsVisible(e.Location)){lastClick=0;return;}
         var now=Stopwatch.GetTimestamp();
         if(lastClick!=0 && (now-lastClick)*1000.0/Stopwatch.Frequency<=SystemInformation.DoubleClickTime &&
@@ -342,6 +369,7 @@ sealed class FloatingQuotaWindow : Form
         pressed=false;
         lastClick=0;
         if(dragging)EndDrag();
+        else SnapTo(docked);
     }
 
     static bool Nearby(Point a,Point b,Size distance) {
@@ -379,6 +407,7 @@ sealed class FloatingQuotaWindow : Form
         if(disposing) {
             if(dock!=null)dock.Dispose();
             paintTimer.Dispose();
+            screenDelay.Dispose();
             if(hint!=null)hint.Dispose();
             ClearForeground();
             foreach(var palette in palettes.Values)if(palette.Glass!=null)palette.Glass.Dispose();

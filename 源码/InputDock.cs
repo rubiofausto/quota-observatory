@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
@@ -35,9 +34,10 @@ sealed class InputDock : IDisposable
 
     readonly Action<Target> changed;
     readonly int self=Process.GetCurrentProcess().Id;
-    readonly Dictionary<int,string> agents=new Dictionary<int,string>();
     readonly Timer timer;
-    IntPtr window;
+    IntPtr window, agentWindow;
+    int agentProcess;
+    string agentName;
     AutomationElement input, row;
     int searched, busy, resting;
     Target last;
@@ -53,7 +53,7 @@ sealed class InputDock : IDisposable
             int process;
             var foreground=GetForegroundWindow();
             if(foreground==IntPtr.Zero || GetWindowThreadProcessId(foreground,out process)==0 || process==self)return;
-            var app=IsIconic(foreground)?null:Agent(process);
+            var app=IsIconic(foreground)?null:Agent(foreground,process);
             var target=app==null?null:Locate(foreground,app);
             if(Equals(target,last))return;
             last=target;
@@ -62,9 +62,10 @@ sealed class InputDock : IDisposable
         } finally { busy=0; }
     }
 
-    string Agent(int id) {
-        string known;
-        if(agents.TryGetValue(id,out known))return known;
+    // 只记当前前台窗口的结果；进程编号会被系统重用，不能长期记住。
+    string Agent(IntPtr foreground,int id) {
+        if(foreground==agentWindow && id==agentProcess)return agentName;
+        string known=null;
         try {
             using(var process=Process.GetProcessById(id)) {
                 switch(process.ProcessName.ToLowerInvariant()) {
@@ -77,22 +78,26 @@ sealed class InputDock : IDisposable
                     case "grok bot": case "grokbot": known="grok"; break;
                 }
             }
-        } catch(Exception) {}
-        if(agents.Count>64)agents.Clear();
-        return agents[id]=known;
+        } catch(Exception) { return null; }
+        agentWindow=foreground;
+        agentProcess=id;
+        return agentName=known;
     }
 
     Target Locate(IntPtr foreground,string app) {
         Frame value;
         if(!GetWindowRect(foreground,out value))return null;
         var frame=Rectangle.FromLTRB(value.Left,value.Top,value.Right,value.Bottom);
-        if(foreground!=window) { window=foreground; input=null; resting=0; }
+        var due=unchecked(Environment.TickCount-searched)>1500;
+        if(foreground!=window) { window=foreground; input=null; resting=0; due=true; }
+        // 没有输入框的页面也按间隔重找，不每次都扫整个窗口。
+        if(input==null && !due)return null;
         Rectangle box=Rectangle.Empty, plus=Rectangle.Empty;
         if(input!=null) {
             box=Bounds(input);
             if(row!=null)plus=Bounds(row);
         }
-        if(input==null || !Fits(box,frame) || row!=null && plus.IsEmpty || unchecked(Environment.TickCount-searched)>1500) {
+        if(input==null || !Fits(box,frame) || row!=null && plus.IsEmpty || due) {
             searched=Environment.TickCount;
             var root=AutomationElement.FromHandle(foreground);
             var previous=input;
