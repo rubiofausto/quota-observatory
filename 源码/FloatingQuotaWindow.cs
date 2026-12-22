@@ -80,8 +80,6 @@ sealed class FloatingQuotaWindow : Form
         Location=ClampPosition(home);
         ResizeForDpi(GetDpiForWindow(Handle));
         Location=ClampPosition(home);
-        try { if(File.Exists(ReleasedFile))released.UnionWith(File.ReadAllText(ReleasedFile).Split(new[]{','},StringSplitOptions.RemoveEmptyEntries)); }
-        catch(IOException) {} catch(UnauthorizedAccessException) {}
         SetQuota("codex",null);
     }
 
@@ -109,20 +107,16 @@ sealed class FloatingQuotaWindow : Form
         if(docked!=null) { docked=null; Location=ClampPosition(home); }
     }
 
-    // 在 AI 软件里拖开：这个软件不再自动吸附，小球留在用户放的地方；拖回输入框旁边则重新吸附。
+    // 在 AI 软件里拖开：这个软件不再自动吸附，小球留在用户放的地方；拖回输入框旁边或重新打开小球后恢复吸附。
     void EndDrag() {
         if(docked!=null) {
             var near=Nearby(Location,DockPoint(docked),new Size(Width*2,Height*2));
             if(near)released.Remove(docked.App);
             else released.Add(docked.App);
-            try { Directory.CreateDirectory(Path.GetDirectoryName(ReleasedFile)); File.WriteAllText(ReleasedFile,String.Join(",",released)); }
-            catch(IOException) {} catch(UnauthorizedAccessException) {}
             if(near) { SnapTo(docked); return; }
         }
         SavePosition();
     }
-
-    string ReleasedFile { get { return Path.Combine(Path.GetDirectoryName(positionFile),"orb-free.txt"); } }
 
     void InputMoved(InputDock.Target box) {
         try { if(IsHandleCreated && !IsDisposed)BeginInvoke((Action)(()=>{ if(Visible)SnapTo(box); })); }
@@ -210,6 +204,7 @@ sealed class FloatingQuotaWindow : Form
         } else {
             HideHint();
             StopDock();
+            released.Clear();
             paintTimer.Stop();
             rotation.Stop();
             glow.Reset();
