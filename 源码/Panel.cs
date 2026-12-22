@@ -167,7 +167,9 @@ internal sealed class PanelWindow : Form
 
 	private MatchNotice matchNotice;
 
-	private NotifyIcon matchTray;
+	private NotifyIcon tray;
+
+	private bool exiting;
 
 	private bool matchLight;
 
@@ -403,7 +405,16 @@ internal sealed class PanelWindow : Form
 				SaveWindowSize();
 			};
 		}
+		base.FormClosing += delegate(object sender, FormClosingEventArgs args)
+		{
+			if (!exiting && args.CloseReason == CloseReason.UserClosing)
+			{
+				args.Cancel = true;
+				HideToTray();
+			}
+		};
 		base.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+		CreateTray();
 		BackColor = Color.FromArgb(12, 16, 21);
 		browser.DefaultBackgroundColor = BackColor;
 		browser.Dock = DockStyle.Fill;
@@ -590,7 +601,7 @@ internal sealed class PanelWindow : Form
 					case "language:zh":
 						Program.English = command == "language:en";
 						Text = Program.Tr(Program.Title, Program.EnglishTitle);
-						if (matchTray != null) matchTray.Text = Text;
+						tray.Text = Text;
 						break;
 					case "checkUpdate":
 						if (updating) break;
@@ -677,7 +688,7 @@ internal sealed class PanelWindow : Form
 			catch (Exception ex)
 			{
 				MessageBox.Show(Program.Tr("看板启动失败：", "Dashboard failed to start: ") + ex.Message, Text);
-				Close();
+				ExitProgram();
 			}
 		};
 		base.FormClosed += delegate
@@ -752,10 +763,8 @@ internal sealed class PanelWindow : Form
 			{
 				matchNotice.Dispose();
 			}
-			if (matchTray != null)
-			{
-				matchTray.Dispose();
-			}
+			tray.ContextMenuStrip.Dispose();
+			tray.Dispose();
 			browser.Dispose();
 			Application.ExitThread();
 		};
@@ -839,25 +848,16 @@ internal sealed class PanelWindow : Form
 		{
 			return;
 		}
-		if (matchTray == null)
-		{
-			matchTray = new NotifyIcon
-			{
-				Icon = base.Icon,
-				Text = this.Text,
-				Visible = true
-			};
-		}
 		lastWindowsMatchNotice.Restart();
 		if (matchSchedule.ScoreChanges.Count > 0)
 		{
 			var change = matchSchedule.ScoreChanges.Dequeue();
-			matchTray.ShowBalloonTip(MatchNotice.DisplayMilliseconds, change.Title, change.Body, ToolTipIcon.Info);
+			tray.ShowBalloonTip(MatchNotice.DisplayMilliseconds, change.Title, change.Body, ToolTipIcon.Info);
 			return;
 		}
 		Tuple<ScheduledMatch, bool> tuple = matchNotices.Dequeue();
 		ScheduledMatch item = tuple.Item1;
-		matchTray.ShowBalloonTip(MatchNotice.DisplayMilliseconds, MatchNotice.Heading(item, tuple.Item2), MatchNotice.Teams(item, "vs"), ToolTipIcon.Info);
+		tray.ShowBalloonTip(MatchNotice.DisplayMilliseconds, MatchNotice.Heading(item, tuple.Item2), MatchNotice.Teams(item, "vs"), ToolTipIcon.Info);
 		if (flag)
 		{
 			if (matchNotice == null)
@@ -942,13 +942,60 @@ internal sealed class PanelWindow : Form
 				if (args.CloseReason == CloseReason.UserClosing || args.CloseReason == CloseReason.TaskManagerClosing)
 				{
 					args.Cancel = true;
-					BeginInvoke(new Action(base.Close));
+					BeginInvoke(args.CloseReason == CloseReason.UserClosing ? new Action(HideToTray) : new Action(ExitProgram));
 				}
 			};
 		}
 		UpdateFloatingQuota();
 		floatingQuota.Show();
 		Hide();
+	}
+
+	private void CreateTray()
+	{
+		ContextMenuStrip menu = new ContextMenuStrip();
+		ToolStripItem open = menu.Items.Add("", null, delegate { BringPanelToFront(); });
+		ToolStripItem exit = menu.Items.Add("", null, delegate { ExitProgram(); });
+		Action translate = delegate
+		{
+			open.Text = Program.Tr("打开看板", "Open dashboard");
+			exit.Text = Program.Tr("退出", "Exit");
+		};
+		translate();
+		menu.Opening += delegate { translate(); };
+		tray = new NotifyIcon
+		{
+			Icon = base.Icon,
+			Text = this.Text,
+			ContextMenuStrip = menu,
+			Visible = true
+		};
+		tray.MouseClick += delegate(object sender, MouseEventArgs args)
+		{
+			if (args.Button == MouseButtons.Left) BringPanelToFront();
+		};
+	}
+
+	private void HideToTray()
+	{
+		if (floatingQuota != null) floatingQuota.Hide();
+		Hide();
+		string hintFile = Path.Combine(Path.GetDirectoryName(windowSizeFile), "tray-hint-shown.txt");
+		if (File.Exists(hintFile)) return;
+		tray.ShowBalloonTip(5000, Text, Program.Tr("程序仍在托盘运行。左键图标打开，右键可退出。", "Still running in the tray. Left-click the icon to open, right-click to exit."), ToolTipIcon.Info);
+		try
+		{
+			Directory.CreateDirectory(Path.GetDirectoryName(hintFile));
+			File.WriteAllText(hintFile, "1");
+		}
+		catch (IOException) { }
+		catch (UnauthorizedAccessException) { }
+	}
+
+	private void ExitProgram()
+	{
+		exiting = true;
+		Close();
 	}
 
 	private void RestorePanel()
