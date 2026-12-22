@@ -36,6 +36,8 @@ internal static class Program
 
 	public static readonly int ActivateMessage = RegisterWindowMessage("QuotaObservatory.Panel.Activate.1");
 
+	public static readonly int ExitMessage = RegisterWindowMessage("QuotaObservatory.Panel.Exit.1");
+
 	[DllImport("user32.dll")]
 	private static extern bool SetProcessDpiAwarenessContext(IntPtr context);
 
@@ -59,6 +61,23 @@ internal static class Program
 
 	[DllImport("user32.dll")]
 	private static extern bool SetForegroundWindow(IntPtr window);
+
+	// Lets updates close a tray-hidden instance without killing it, which would leave its icon behind.
+	private static bool ExitExisting()
+	{
+		using (Mutex mutex = new Mutex(false, InstanceName))
+		{
+			if (ExitMessage != 0) PostMessage(new IntPtr(0xffff), ExitMessage, IntPtr.Zero, IntPtr.Zero);
+			try
+			{
+				return mutex.WaitOne(10000, false);
+			}
+			catch (AbandonedMutexException)
+			{
+				return true;
+			}
+		}
+	}
 
 	private static void ActivateExisting()
 	{
@@ -97,6 +116,11 @@ internal static class Program
 	[STAThread]
 	private static void Main(string[] args)
 	{
+		if (args.Length == 1 && args[0] == "--exit")
+		{
+			Environment.ExitCode = ExitExisting() ? 0 : 1;
+			return;
+		}
 		int parent;
 		if (args.Length == 2 && args[0] == "--wait" && int.TryParse(args[1], out parent))
 		{
@@ -1000,6 +1024,10 @@ internal sealed class PanelWindow : Form
 		if (Program.ActivateMessage != 0 && m.Msg == Program.ActivateMessage)
 		{
 			BringPanelToFront();
+		}
+		else if (Program.ExitMessage != 0 && m.Msg == Program.ExitMessage)
+		{
+			BeginInvoke(new Action(ExitProgram));
 		}
 		else
 		{
