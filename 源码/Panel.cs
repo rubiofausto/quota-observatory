@@ -980,16 +980,6 @@ internal sealed class PanelWindow : Form
 	{
 		if (floatingQuota != null) floatingQuota.Hide();
 		Hide();
-		string hintFile = Path.Combine(Path.GetDirectoryName(windowSizeFile), "tray-hint-shown.txt");
-		if (File.Exists(hintFile)) return;
-		tray.ShowBalloonTip(5000, Text, Program.Tr("程序仍在托盘运行。左键图标打开，右键可退出。", "Still running in the tray. Left-click the icon to open, right-click to exit."), ToolTipIcon.Info);
-		try
-		{
-			Directory.CreateDirectory(Path.GetDirectoryName(hintFile));
-			File.WriteAllText(hintFile, "1");
-		}
-		catch (IOException) { }
-		catch (UnauthorizedAccessException) { }
 	}
 
 	private void ExitProgram()
