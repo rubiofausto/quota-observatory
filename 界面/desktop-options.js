@@ -34,7 +34,15 @@
             guide.title=box.querySelector('#lanLabel').title=tr('同一子网免密，仅限可信网络。','No password on this subnet. Trusted networks only.');
             update.disabled=!save.hidden || busy;
         }
-        var updateText='';
+        var updateText='', newVersion='';
+        function showNewVersion(){
+            if(!newVersion)return;
+            toggle.classList.add('has-update');
+            toggle.title=tr('发现新版本 v','New version v')+newVersion;
+            toggle.setAttribute('aria-label',toggle.title);
+            update.classList.add('has-update');
+            update.textContent=tr('更新到 v','Update to v')+newVersion;
+        }
         function showUpdate(){
             var messages={
                 '正在检查 GitHub…':'Checking GitHub…','已是最新版本':'Up to date','正在下载并校验…':'Downloading and verifying…',
@@ -45,7 +53,7 @@
             };
             state.textContent=tr(updateText,messages[updateText] || updateText.replace(/^发现新版本 v/,'New version v'));
         }
-        document.addEventListener('quota-language',function(){refresh();showUpdate();});
+        document.addEventListener('quota-language',function(){refresh();showUpdate();showNewVersion();});
         refresh();
         box.onchange=refresh;
         save.onclick=function(){
@@ -61,6 +69,7 @@
         };
         bridge.addEventListener('message',function(e){
             if(e.data.type==='lanUrl'){config.url=e.data.url;refresh();return;}
+            if(e.data.type==='updateAvailable'){newVersion=e.data.version;showNewVersion();return;}
             if(e.data.type!=='updateStatus')return;
             updateText=e.data.text || '';
             showUpdate();

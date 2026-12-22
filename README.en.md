@@ -84,7 +84,7 @@ Opens on the main screen by default; no graphics card setting needed. Bluetooth 
 
 ### Updates and local data
 
-- It only asks GitHub for public versions (including betas) when you click **Check for updates**. After you confirm, it downloads, checks the SHA-256 checksum, backs up the changed files and restarts. Old files are kept next to the app in a `备份-date-time-number` (backup) folder. If writing fails, it tries to restore the original files.
+- It asks GitHub for new public versions (including betas) at startup and once a day. This only checks; nothing is downloaded. When there is one, a dot appears on the palette button, and it updates only after you click **Update to…**. You can also click **Check for updates** at any time. After you confirm, it downloads, checks the SHA-256 checksum, backs up the changed files and restarts. Old files are kept next to the app in a `备份-date-time-number` (backup) folder. If writing fails, it tries to restore the original files.
 - To update by hand, right-click the tray icon and choose **Exit** first, then extract the full new zip over the old folder. To go back to an older version, extract that version's full zip again.
 - The × button only hides the window to the tray; the app keeps running. Left-click the tray icon to reopen it, or right-click it and choose **Exit** to quit.
 - Feature switches, local nicknames, history cache and window position are saved in the current Windows user's `%LOCALAPPDATA%\QuotaPanel`; updates never replace these files. When sharing, only share the zip from the releases page.

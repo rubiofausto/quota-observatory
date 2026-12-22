@@ -13,7 +13,7 @@ using System.Windows.Forms;
 
 static class PortableUpdate
 {
-    internal const string Current="0.5.1";
+    internal const string Current="0.5.2";
     const string Repo="rubiofausto/quota-observatory";
     const string Package="quota-observatory-win-x64.zip";
     const string ProgramFile="余量观测台.exe";
@@ -49,13 +49,30 @@ static class PortableUpdate
         return result;
     }
 
+    static HttpClient NewClient() {
+        var client=new HttpClient(new HttpClientHandler {UseCookies=false,SslProtocols=System.Security.Authentication.SslProtocols.Tls12});
+        client.Timeout=TimeSpan.FromSeconds(45);
+        client.MaxResponseContentBufferSize=Limit;
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Quota-Observatory/"+Current);
+        return client;
+    }
+
+    static Task<string> Releases(HttpClient client) {
+        return client.GetStringAsync("https://api.github.com/repos/"+Repo+"/releases?per_page=30");
+    }
+
+    // 只查有没有新版，不下载。没有新版返回 null，查询失败抛异常。
+    internal static async Task<string> NewerVersion() {
+        using(var client=NewClient()) {
+            var asset=Find(await Releases(client));
+            return asset==null?null:asset.version.ToString();
+        }
+    }
+
     internal static async Task Check(Form owner,Action<string,bool> status) {
         try {
-            using(var client=new HttpClient(new HttpClientHandler {UseCookies=false,SslProtocols=System.Security.Authentication.SslProtocols.Tls12})) {
-                client.Timeout=TimeSpan.FromSeconds(45);
-                client.MaxResponseContentBufferSize=Limit;
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("Quota-Observatory/"+Current);
-                var json=await client.GetStringAsync("https://api.github.com/repos/"+Repo+"/releases?per_page=30");
+            using(var client=NewClient()) {
+                var json=await Releases(client);
                 if(owner.IsDisposed)return;
                 var asset=Find(json);
                 if(asset==null) {status("已是最新版本",false);return;}

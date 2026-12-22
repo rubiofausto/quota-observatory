@@ -185,6 +185,12 @@ internal sealed class PanelWindow : Form
 
 	private bool updating;
 
+	private readonly Timer updateTimer = new Timer();
+
+	private DateTime lastUpdateCheck;
+
+	private string newerVersion;
+
 	private readonly Queue<Tuple<ScheduledMatch, bool>> matchNotices = new Queue<Tuple<ScheduledMatch, bool>>();
 
 	private readonly Stopwatch lastWindowsMatchNotice = new Stopwatch();
@@ -471,6 +477,11 @@ internal sealed class PanelWindow : Form
 				await matchSchedule.Refresh(PublishMatchSchedule, true);
 			}
 		};
+		updateTimer.Interval = 3600000;
+		updateTimer.Tick += async delegate
+		{
+			await FindUpdate();
+		};
 		lanTimer.Interval = 10000;
 		lanTimer.Tick += async delegate
 		{
@@ -713,6 +724,8 @@ internal sealed class PanelWindow : Form
 						else if (command == "ready")
 						{
 							WatchAccount();
+							updateTimer.Start();
+							ShowNewerVersion();
 							timer.Start();
 							if (preferences.network) networkTimer.Start();
 							agentTimer.Start();
@@ -724,7 +737,7 @@ internal sealed class PanelWindow : Form
 							claudeTimer.Start();
 							antigravityTimer.Start();
 							grokTimer.Start();
-							await Task.WhenAll(UpdateQuota(), CheckNetwork(), ReadClaudeQuota(), ReadAntigravityQuota(), ReadGrokQuota(), ReadResetForecast(), preferences.matches ? matchSchedule.Refresh(PublishMatchSchedule) : Task.FromResult(false));
+							await Task.WhenAll(FindUpdate(), UpdateQuota(), CheckNetwork(), ReadClaudeQuota(), ReadAntigravityQuota(), ReadGrokQuota(), ReadResetForecast(), preferences.matches ? matchSchedule.Refresh(PublishMatchSchedule) : Task.FromResult(false));
 						}
 						break;
 					}
@@ -788,6 +801,7 @@ internal sealed class PanelWindow : Form
 			}
 			if (grokLogin != null) grokLogin.Dispose();
 			lanTimer.Dispose();
+			updateTimer.Dispose();
 			if (preview != null)
 			{
 				preview.Dispose();
@@ -849,6 +863,30 @@ internal sealed class PanelWindow : Form
 		}
 		catch (InvalidOperationException) { }
 		catch (COMException) { }
+	}
+
+	// Looks for a published version once a day, retrying hourly after a failure. Never downloads.
+	private async Task FindUpdate()
+	{
+		if (updating || (DateTime.UtcNow - lastUpdateCheck).TotalHours < 23.5) return;
+		DateTime previous = lastUpdateCheck;
+		lastUpdateCheck = DateTime.UtcNow;
+		try
+		{
+			newerVersion = await PortableUpdate.NewerVersion();
+		}
+		catch (Exception)
+		{
+			lastUpdateCheck = previous;
+			return;
+		}
+		ShowNewerVersion();
+	}
+
+	private void ShowNewerVersion()
+	{
+		if (newerVersion != null && !base.IsDisposed && !base.Disposing)
+			PostToPanel(new JavaScriptSerializer().Serialize(new { type = "updateAvailable", version = newerVersion }));
 	}
 
 	private void SendUpdateStatus(string text, bool busy)

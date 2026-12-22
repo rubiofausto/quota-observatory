@@ -659,6 +659,15 @@ html[data-theme="brutal"], [data-theme="brutal"] body, [data-theme="brutal"] mai
 .desktop-options p:empty,.desktop-options button[hidden] { display:none; }
 .desktop-options .theme-option { height:34px; justify-content:center; border-color:currentColor; }
 .desktop-options button:disabled { opacity:.5; }
+#themeToggle.has-update::after {
+    content:""; position:absolute; top:-3px; right:-3px; width:10px; height:10px;
+    border-radius:50%; background:#ffbc94; box-shadow:0 0 0 2px #000000; pointer-events:none;
+}
+[data-theme="light"] #themeToggle.has-update::after { background:#cf866e; box-shadow:0 0 0 2px #eef2f5; }
+[data-theme="brutal"] #themeToggle.has-update::after { background:#ff6b6b; box-shadow:0 0 0 2px #111111; }
+.desktop-options .options-foot .has-update { color:#ffbc94; }
+[data-theme="light"] .desktop-options .options-foot .has-update { color:#a4513a; }
+[data-theme="brutal"] .desktop-options .options-foot .has-update { color:#111111; background:#ffe14d; }
 
 .network-disabled #networkIcon, .network-disabled .check-top, .network-disabled #networkScores,
 .network-disabled .route .origin { display:none; }
