@@ -22,7 +22,7 @@
 
 *截图用的是示例数据，账号名和网络地址都是编的。*
 
-**[点这里下载（v0.5.1 测试版）](https://github.com/rubiofausto/quota-observatory/releases/download/v0.5.1/quota-observatory-win-x64.zip)**　·　[以前的版本](https://github.com/rubiofausto/quota-observatory/releases)　·　[遇到问题来这里说](https://github.com/rubiofausto/quota-observatory/issues)
+**[点这里下载（v0.5.2 测试版）](https://github.com/rubiofausto/quota-observatory/releases/download/v0.5.2/quota-observatory-win-x64.zip)**　·　[以前的版本](https://github.com/rubiofausto/quota-observatory/releases)　·　[遇到问题来这里说](https://github.com/rubiofausto/quota-observatory/issues)
 
 ## 怎么用
 

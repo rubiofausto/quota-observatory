@@ -22,7 +22,7 @@ It never asks for any account or password. It only reads the numbers that the AI
 
 *Screenshots use demo data; the account name and network address are made up. To switch the app to English, click the **EN** button at the top.*
 
-**[Download here (v0.5.1 beta)](https://github.com/rubiofausto/quota-observatory/releases/download/v0.5.1/quota-observatory-win-x64.zip)**　·　[Older versions](https://github.com/rubiofausto/quota-observatory/releases)　·　[Report a problem](https://github.com/rubiofausto/quota-observatory/issues)
+**[Download here (v0.5.2 beta)](https://github.com/rubiofausto/quota-observatory/releases/download/v0.5.2/quota-observatory-win-x64.zip)**　·　[Older versions](https://github.com/rubiofausto/quota-observatory/releases)　·　[Report a problem](https://github.com/rubiofausto/quota-observatory/issues)
 
 ## How to use
 
